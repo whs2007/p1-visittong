@@ -199,7 +199,7 @@ CREATE INDEX IF NOT EXISTS idx_dlq_status ON knowledge_dlq(status, created_at);
 def _migrate_0003_outputs_nonce_and_sync(conn: sqlite3.Connection) -> None:
     """v0.9：工具输出治理 / 审批一次性令牌 / 知识同步版本三件事的表结构。
 
-    三件事放在一条迁移里，是因为它们同属「简历上写了但代码里没有」的那批缺口，
+    三件事放在一条迁移里，是因为它们同属「文档里写了但代码里没有」的那批缺口，
     一起补、一起验证、一起发布；拆成三条会让「升到哪一版」失去语义。
     """
     _exec_script(conn, _0003)

@@ -34,7 +34,7 @@ STEPS: list[tuple[str, list[str]]] = [
     ("test  单元/集成", [sys.executable, "-m", "pytest"]),
     ("memory 会话与记忆实证", [sys.executable, "backend/scripts/memory_evidence.py"]),
     ("eval  行为评测门禁", [sys.executable, "backend/scripts/run_eval.py"]),
-    # 数据核对：把「简历上的亮点」逐条量一遍。不是又一个测试，而是防止
+    # 数据核对：把「能力清单」逐条量一遍。不是又一个测试，而是防止
     # 文档里的百分比与代码实际行为悄悄脱钩（改了阈值却没人更新文档）。
     ("evidence 企业级数据核对", [sys.executable, "backend/scripts/enterprise_evidence.py", "--fast"]),
     # 检索 A/B：vector（旧）与 hybrid（新）跑同一批标注查询，hybrid 变差就红
@@ -51,7 +51,7 @@ STEPS: list[tuple[str, list[str]]] = [
     # 双轨对拍：起两个服务实例 + 两份同种子库，Python 轨与 TS/Pi 轨跑同一份 15 步剧本。
     # 依赖 Node 22（原生 type stripping）与 runtime-ts/node_modules，没装 Node 就显式失败而不是跳过。
     ("twin  双轨一致性对拍", [sys.executable, "backend/scripts/twin_parity.py"]),
-    # 声明账本：文档/简历里的每个数字必须能从结果文件里读出来。放在数据类步骤之后，
+    # 声明账本：文档里的每个数字必须能从结果文件里读出来。放在数据类步骤之后，
     # 因为它读的就是上面几步刚写出的 json。默认不把「过期」当失败（会变成随机红），
     # 只把它列出来催人重跑；要卡死在发布前用 `--strict`。
     ("claims 声明账本核对", [sys.executable, "backend/scripts/verify_claims.py"]),

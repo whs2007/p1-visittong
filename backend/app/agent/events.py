@@ -11,7 +11,7 @@ from typing import Any
 
 from app.utils import now_iso
 
-# P1 SSE 事件名 -> Pi agent-core 事件名（文档/面试对照用，不影响契约）
+# P1 SSE 事件名 -> Pi agent-core 事件名（文档对照用，不影响契约）
 PI_EVENT_MAP: dict[str, str] = {
     "start": "agent_start",
     "status": "turn_start/update",

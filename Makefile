@@ -47,7 +47,7 @@ eval-update:
 	$(PY) $(BACKEND)/scripts/run_eval.py --update-baseline
 
 evidence:
-	# 把「简历上的亮点」逐条量一遍：输出治理 / 审批令牌 / 评测区间 / 同步链路 / 成本
+	# 把「能力清单」逐条量一遍：输出治理 / 审批令牌 / 评测区间 / 同步链路 / 成本
 	# 数字与文档脱钩时，它是唯一会说话的证据（verify_all 里也会跑 --fast 版）
 	$(PY) $(BACKEND)/scripts/enterprise_evidence.py
 

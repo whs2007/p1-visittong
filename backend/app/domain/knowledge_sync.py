@@ -1,6 +1,6 @@
 """知识同步 consumer：版本校验 / 幂等 Upsert / 重试 / 死信队列。
 
-简历上的链路是 `Hive → Kafka → Embedding → Milvus`。本项目的等价物是
+原系统的链路是 `Hive → Kafka → Embedding → Milvus`。本项目的等价物是
 `SQLite 事件箱（模拟 Kafka） → consumer 同步 embedding（hash-gram）→ knowledge_docs`，
 但**链路语义一条不减**，否则「异步同步」四个字经不住问：
 
