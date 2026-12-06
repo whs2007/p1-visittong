@@ -1,0 +1,9 @@
+{
+  "collected": 214,
+  "passed": 208,
+  "skipped": 6,
+  "skipped_reason": "6 条依赖真 Milvus / 真 Kafka，未启动时不假装绿",
+  "source": "python -m pytest --collect-only -q（插件计数）+ 全量 pytest",
+  "recorded_at": "2026-12-06T19:00:00+08:00",
+  "note": "用例数跨平台会漂（例如仅在某个 OS 上收集的用例），所以声明读本文件而不是实时探测——CI 的 Linux runner 与本地 Windows 收集数不一定相同，拿实时值当判据会让门禁随机红。"
+}

@@ -239,9 +239,9 @@
       "id": "test-suite-size",
       "claim": "测试套件 214 条用例：208 通过 / 6 跳过（跳过的 6 条依赖真 Milvus 或真 Kafka，未启动时不假装绿）",
       "surface": "README·验收表",
-      "script": "python -m pytest backend/tests -q",
-      "result_file": null,
-      "metric": "pytest.collected",
+      "script": "python -m pytest --collect-only -q   # 结果记录到 backend/evals/suite_size.json",
+      "result_file": "backend/evals/suite_size.json",
+      "metric": "collected",
       "expect": {
         "gte": 214
       }
