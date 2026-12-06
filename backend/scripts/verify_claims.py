@@ -157,7 +157,14 @@ def rerun(claim: dict[str, Any]) -> tuple[bool, str]:
     return ok, "\n".join(tail)
 
 
-def write_markdown(rows: list[dict[str, Any]], out_path: Path) -> None:
+def write_markdown(rows: list[dict[str, Any]], out_path: Path) -> bool:
+    # 公开仓库有意不收录 docs/（与 twin_parity 同款教训）：CI 的 checkout 没有
+    # docs/，无条件 write_text 会在校验本身已经全部通过之后崩在落盘这一步，
+    # 把「账本核对通过」误报成「门禁失败」（CI 真红过一轮）。副本只在
+    # docs/ 本来就存在的地方（开发机）写，CI 以 stdout 的核对结果为准。
+    if not out_path.parent.is_dir():
+        print(f"（{out_path.parent} 不存在，跳过 markdown 副本）")
+        return False
     lines = [
         "# Claim Registry（文档数字 → 脚本 → 结果文件）",
         "",
@@ -201,6 +208,7 @@ def write_markdown(rows: list[dict[str, Any]], out_path: Path) -> None:
             lines.append(f"- **{row['claim']['id']}**：{row['detail']}")
         lines.append("")
     out_path.write_text("\n".join(lines), encoding="utf-8")
+    return True
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -252,9 +260,9 @@ def main(argv: list[str] | None = None) -> int:
 
     failed = [row for row in rows if row["status"] == "fail"]
     stale = [row for row in rows if row["status"] == "stale"]
-    write_markdown(rows, Path(args.out))
+    ledger_written = write_markdown(rows, Path(args.out))
     print(f"\n通过 {len(rows) - len(failed) - len(stale)} / 失败 {len(failed)} / 过期 {len(stale)}")
-    print(f"账本：{args.out}")
+    print(f"账本：{args.out}" if ledger_written else "账本：未写（docs/ 不存在，校验结果以 stdout 为准）")
     print("（可用 --rerun 按 script 全部重跑；--strict 把过期也算失败）")
 
     if failed:
