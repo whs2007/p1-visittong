@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-06T18:29:51+0800",
+  "generated_at": "2026-12-06T19:06:54+0800",
   "golden_version": "0.2.0",
   "contract_version": "0.2.0",
   "steps": 15,
@@ -24,28 +24,28 @@
     "missing_fields": [],
     "sample": [
       {
-        "entry_id": "02d4f21d",
-        "parent_id": "0f597e1b",
+        "entry_id": "03f874b7",
+        "parent_id": "66acf835",
         "role": "tool",
         "entry_type": "visittong.tool_result",
-        "content_hash": "0006e74891c5f3c37f04cc28f133bf66203013a046193b1fcf7ee1e8a0530893",
+        "content_hash": "9dedac3545c977c86bdbc9a52a97b57724445e0b5d1c3d3d1997cf46ef096a9d",
         "has_causality_id": true
       },
       {
-        "entry_id": "622d3334",
-        "parent_id": "02d4f21d",
+        "entry_id": "af3513f3",
+        "parent_id": "03f874b7",
         "role": "tool",
         "entry_type": "visittong.tool_result",
-        "content_hash": "9964f17d4d784d5b4d747abcdd2c57b24d311378517d3017755cab73142e01cb",
+        "content_hash": "9d945771832818f22095b8e64ca319cc264b995de2c428645e1ebe8051c9cfdb",
         "has_causality_id": true
       }
     ]
   },
   "tracks": {
     "python": {
-      "session_id": "s_20261206_182926_e0ba",
+      "session_id": "s_20261206_190648_caed",
       "variables": {
-        "plan": "p_ab9d1c982744",
+        "plan": "p_128ea91efe60",
         "customer": "字节跳动"
       },
       "statuses": [
@@ -67,11 +67,11 @@
       ]
     },
     "ts_pi": {
-      "session_id": "s_20261206_182948_7f3c",
+      "session_id": "s_20261206_190651_5780",
       "skills_loaded": 8,
       "tools_registered": 10,
       "variables": {
-        "plan": "p_91af4338c57e",
+        "plan": "p_66bc6b39207b",
         "customer": "字节跳动"
       },
       "statuses": [
@@ -93,5 +93,5 @@
       ]
     }
   },
-  "workdir": "C:\\Users\\whs\\Desktop\\storymaker\\projects\\p1-visittong\\backend\\data\\_parity\\20261206-182918"
+  "workdir": "C:\\Users\\whs\\Desktop\\storymaker\\projects\\p1-visittong\\backend\\data\\_parity\\20261206-190641"
 }

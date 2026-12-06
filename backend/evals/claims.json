@@ -204,22 +204,22 @@
     },
     {
       "id": "sync-guard-stale",
-      "claim": "并发同步守卫把陈旧覆盖从 naive 3~5/40 压到 0/40（8 线程 / 400 事件 / 3 轮）",
+      "claim": "并发同步守卫把陈旧覆盖压到 0/40：8 线程 / 400 事件 / 5 轮，每轮都必须 0（对照组同一条件下每轮 1~4 次陈旧覆盖）",
       "surface": "能力·知识同步幂等",
       "script": "python backend/scripts/sync_stress.py --json backend/evals/sync_stress.json",
       "result_file": "backend/evals/sync_stress.json",
-      "metric": "guarded_8t.stale_overwrites",
+      "metric": "guarded_8t.stale_overwrites_max",
       "expect": {
         "eq": 0
       }
     },
     {
       "id": "sync-naive-shows-risk",
-      "claim": "对照组（无守卫）确实会陈旧覆盖，证明压测不是空转",
+      "claim": "对照组（无守卫）多次运行中确实出现过陈旧覆盖，证明压测不是空转",
       "surface": "能力·知识同步幂等（对照组）",
       "script": "python backend/scripts/sync_stress.py --json backend/evals/sync_stress.json",
       "result_file": "backend/evals/sync_stress.json",
-      "metric": "naive_8t.stale_overwrites",
+      "metric": "naive_8t.stale_overwrites_max",
       "expect": {
         "gte": 1
       }

@@ -176,9 +176,9 @@ def main() -> int:
     parser.add_argument("--threads", type=int, default=8)
     parser.add_argument("--docs", type=int, default=40)
     parser.add_argument("--versions", type=int, default=10)
-    parser.add_argument("--window-ms", type=float, default=3.0, help="人为撑开的读写窗口")
+    parser.add_argument("--window-ms", type=float, default=4.0, help="人为撑开的读写窗口")
     parser.add_argument(
-        "--repeat", type=int, default=3,
+        "--repeat", type=int, default=5,
         help="多线程对照组重复次数。竞争是随机的，只跑一次可能恰好 0/40，"
              "把「没复现」当成「没问题」是最常见的自欺。",
     )
@@ -220,6 +220,12 @@ def main() -> int:
                 **runs[-1],
                 "rounds": rounds,
                 "stale_runs": [item["stale_overwrites"] for item in runs],
+                # 竞态是概率性的：同一台机器 3 次可能撞出 [3, 2, 0]。
+                # 顶层 stale_overwrites 只是「最后一次」，拿它当结论会把
+                # 「这次恰好没抢到」误读成「不存在这个问题」——真踩过一次，
+                # 声明账本因此红了一轮。这里直接给「多次里最多撞出几次」。
+                "stale_overwrites_max": max(item["stale_overwrites"] for item in runs),
+                "content_mismatch_max": max(item["content_mismatch"] for item in runs),
             }
         print()
 

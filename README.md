@@ -6,7 +6,7 @@
 > v0.7 补的是「出事之后怎么自证」：不可变执行契约、版本化迁移、效果级幂等 + 真 `kill -9` 崩溃注入、审批等待态持久化、治理台账、结构化日志与 Prometheus、行为评测回归门禁，以及一条命令的发布门禁 `make verify`。
 > v0.8 补的是「上下文与记忆从哪来、凭什么可信」：会话树分支与 `branch_summary`、`context_edit` 上下文修订、JSONL 会话文件往返、AGENTS.md 式分层记忆、可撤销的长期记忆（来源可追溯 + 投毒门禁），以及压缩摘要接真模型并保留确定性兜底。
 > v0.9 做的是**拿能力清单反向核查**：工具输出治理（脱敏 / 裁剪 / 引用化）、审批一次性令牌防重放、评测多 Trial + 置信区间、知识同步的版本守卫 / 幂等 Upsert / 重试 / DLQ、成本落库与阈值告警。核查过程、缺口与数据全部写在 `docs/10-企业级核查与数据支撑.md`，一条命令复现：`python backend/scripts/enterprise_evidence.py`。
-> v0.10 做的是**把「说法」变成可复现的数字**：检索从 n-gram 哈希换成 IDF 覆盖度 + BM25 混合（Recall@1 91.1% → 96.7%，McNemar p=0.0156）、输出裁剪从「按字符」改成「按 token」（离散度 1.72× → 1.34×）、同步链路补真并发压测（8 线程下 naive 每次 3~7/40 陈旧覆盖 → 守卫恒 0/40）、降级从静默改成台账 + 指标 + `STRICT_DEGRADE` fail-closed，并新增**文档一致性门禁**（把「文档数字与代码不一致」变成红灯）。起点、终点、检验与边界全部在 `docs/11-不一致项收敛与前后对比.md`。
+> v0.10 做的是**把「说法」变成可复现的数字**：检索从 n-gram 哈希换成 IDF 覆盖度 + BM25 混合（Recall@1 91.1% → 96.7%，McNemar p=0.0156）、输出裁剪从「按字符」改成「按 token」（离散度 1.72× → 1.34×）、同步链路补真并发压测（8 线程 × 5 轮：naive 每轮 1~4/40 陈旧覆盖 → 守卫恒 0/40）、降级从静默改成台账 + 指标 + `STRICT_DEGRADE` fail-closed，并新增**文档一致性门禁**（把「文档数字与代码不一致」变成红灯）。起点、终点、检验与边界全部在 `docs/11-不一致项收敛与前后对比.md`。
 > 边界先说清：内置两套声明是**同一套 Skill 的不同子集**（全能力 / 只读），不是两个不同领域；执行期 guard 只在**能力被收紧或被污染**的路径上才会真正拦截。
 
 | 项 | 状态 |
@@ -20,7 +20,7 @@
 | 会话与记忆 | `memory_evidence.py` 离线 8 组实证（分支/修订/往返/分层/投毒/召回/撤销/提示词注入），零依赖、不调模型 |
 | 检索质量 | `retrieval_eval.py` 标注集 102 条查询 / 1140 篇语料：hybrid Recall@1 **96.7%** vs vector 91.1%，错绑定 0%，P50 延迟 6.44ms（−73.8%）；成对检验 p=0.0156 |
 | token 治理 | `token_governance.py`：同样的预算下，按字符裁的真实 token 离散度 **1.72×** → 按 token 裁 **1.34×**；估算器对 tiktoken 的 MAE **5.7%** |
-| 并发正确性 | `sync_stress.py`：8 线程 × 400 事件，naive 先查后写 **3~7/40** 文档被旧事件覆盖（重复 3 次 `[5,5,3]`），SQL 版本守卫 **0/40**（3 次全 0；单线程两者都是 0） |
+| 并发正确性 | `sync_stress.py`：8 线程 × 400 事件 × 5 轮，naive 先查后写每轮 **1~4/40** 文档被旧事件覆盖（概率性竞态，偶发某轮为 0），SQL 版本守卫 **5 轮全 0/40**（单线程两者都是 0） |
 | 文档一致性 | `verify_docs.py` 把「文档里的数字」与「代码/用例/脚本里的真实数字」对一遍，不一致即红；当前 0 处不一致 |
 | 演示 | `backend/scripts/smoke_scenarios.py` 7 组可复现场景（含双通道治理与能力快照），看板 100% 成功率 / 5 条种子 Trace |
 | 工程化 | `verify_all.py` / `make verify` 共 **14** 步（lint + contracts + test + memory + eval + evidence + retrieval + token + sync + smoke + chaos + twin + claims + docs）、双轨对拍（Python vs TS/Pi 15 步 0 差异）、Dockerfile（非 root + healthcheck）、docker-compose（app + redis）、GitHub Actions（逐步对应）、依赖哈希锁定 |
@@ -273,7 +273,7 @@ python scripts/smoke_scenarios.py                # 端到端 7 组（服务需�
 | 会话与记忆 | `python backend/scripts/memory_evidence.py` | **8 组**离线实证全通过（分支/修订/往返/分层/投毒/召回/撤销/提示词注入） |
 | 检索 A/B | `python backend/scripts/retrieval_eval.py` | hybrid **Recall@1 96.7%** vs vector 91.1%（1140 篇）；p=0.0156；延迟 −73.8% |
 | token 治理 | `python backend/scripts/token_governance.py` | 裁剪离散度 **1.72× → 1.34×**；估算器 MAE **5.7%** |
-| 并发压测 | `python backend/scripts/sync_stress.py` | naive **3~7/40** 陈旧覆盖 → 守卫 **0/40**（8 线程 / 400 事件 / 重复 3 次） |
+| 并发压测 | `python backend/scripts/sync_stress.py` | naive 每轮 **1~4/40** 陈旧覆盖（5 轮，偶发 0）→ 守卫 **5 轮全 0/40** |
 | 契约单一真源 | `python backend/scripts/export_contracts.py --check` | **10** 个 Tool / **8** 个 Skill，版本 `0.2.0`；导出物与代码漂移即非 0 退出 |
 | 双轨对拍 | `python backend/scripts/twin_parity.py` | 起两个服务实例各带一份同种子库，同一份 **15 步** golden 剧本：**0** 处差异；`content_hash` 两轨逐字节一致；Pi 会话投影字段无缺失 |
 | 声明账本 | `python backend/scripts/verify_claims.py` | **21** 条声明（文档数字 → 脚本 → 结果文件 → 期望）全部可读，**0 失败 / 0 过期** |

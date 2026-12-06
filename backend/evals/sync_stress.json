@@ -3,56 +3,68 @@
     "stale_skip": 295,
     "writes": 105,
     "lock_errors": 0,
-    "elapsed_ms": 2228.8,
+    "elapsed_ms": 2065.3,
     "docs": 40,
     "stale_overwrites": 0,
     "content_mismatch": 0,
     "rounds": 1,
     "stale_runs": [
       0
-    ]
+    ],
+    "stale_overwrites_max": 0,
+    "content_mismatch_max": 0
   },
   "naive_8t": {
-    "stale_skip": 274,
-    "writes": 126,
+    "stale_skip": 290,
+    "writes": 110,
     "lock_errors": 0,
-    "elapsed_ms": 981.9,
+    "elapsed_ms": 769.2,
     "docs": 40,
-    "stale_overwrites": 1,
-    "content_mismatch": 1,
-    "rounds": 3,
+    "stale_overwrites": 2,
+    "content_mismatch": 2,
+    "rounds": 5,
     "stale_runs": [
-      3,
       1,
-      1
-    ]
+      2,
+      2,
+      1,
+      2
+    ],
+    "stale_overwrites_max": 2,
+    "content_mismatch_max": 2
   },
   "guarded_1t": {
     "stale_skip": 295,
     "writes": 105,
     "lock_errors": 0,
-    "elapsed_ms": 3119.5,
+    "elapsed_ms": 3347.8,
     "docs": 40,
     "stale_overwrites": 0,
     "content_mismatch": 0,
     "rounds": 1,
     "stale_runs": [
       0
-    ]
+    ],
+    "stale_overwrites_max": 0,
+    "content_mismatch_max": 0
   },
   "guarded_8t": {
-    "stale_skip": 291,
-    "writes": 109,
+    "stale_skip": 282,
+    "writes": 118,
     "lock_errors": 0,
-    "elapsed_ms": 966.6,
+    "elapsed_ms": 951.0,
     "docs": 40,
     "stale_overwrites": 0,
     "content_mismatch": 0,
-    "rounds": 3,
+    "rounds": 5,
     "stale_runs": [
       0,
       0,
+      0,
+      0,
       0
-    ]
+    ],
+    "stale_overwrites_max": 0,
+    "content_mismatch_max": 0
   }
 }

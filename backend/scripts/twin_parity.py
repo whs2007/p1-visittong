@@ -261,7 +261,10 @@ def main(argv: list[str] | None = None) -> int:
 
     golden = json.loads((ROOT / "contracts" / "golden-cases.json").read_text(encoding="utf-8"))
     script = golden["script"]
-    EVIDENCE.mkdir(parents=True, exist_ok=True)
+    # 绝不在这里 mkdir docs/：公开仓库的 checkout 本来没有 docs/，
+    # 一旦凭空造出一个空的 docs/，下游 verify_docs.py 的「没有 docs 就 SKIP」
+    # 判定会失效，13 条锚点正则全落空 → CI 直接红（真红过一次）。
+    # 副本只在 docs/ 本来就存在的地方（开发机）才写。
     stamp = time.strftime("%Y%m%d-%H%M%S")
     workdir = BACKEND / "data" / "_parity" / stamp
     workdir.mkdir(parents=True, exist_ok=True)
@@ -367,11 +370,11 @@ def main(argv: list[str] | None = None) -> int:
         if EVIDENCE.is_dir():
             stamped.write_text(payload, encoding="utf-8")
             (EVIDENCE / "twin-parity-latest.json").write_text(payload, encoding="utf-8")
+        print("证据：" + str(RESULT) + ("" if EVIDENCE.is_dir() else "（docs/ 不存在，未写副本）"))
 
         print(f"\n步骤 {report['steps']} 条，差异 {report['diff_count']} 处")
         for diff in diffs[:12]:
             print(f"  [{diff['id']}] {diff['field']}: python={diff['python']!r} ts={diff['ts']!r}")
-        print(f"证据：{RESULT}")
         return 0 if not diffs else 1
     finally:
         for proc in procs:
