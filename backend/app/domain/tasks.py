@@ -37,9 +37,7 @@ class TaskStore:
         return self.get(turn_id)  # type: ignore[return-value]
 
     def get(self, turn_id: str) -> dict[str, Any] | None:
-        return self.db._row(  # noqa: SLF001
-            self.db._conn().execute("SELECT * FROM task_runs WHERE turn_id=?", (turn_id,)).fetchone()  # noqa: SLF001
-        )
+        return self.db._fetchone("SELECT * FROM task_runs WHERE turn_id=?", (turn_id,))
 
     def update(self, turn_id: str, **fields: Any) -> None:
         allowed = {"status", "step", "skill", "stop_reason", "error", "trace_id", "resume_count", "finished_at"}
@@ -77,7 +75,7 @@ class TaskStore:
         批了」还是「还没人处理」，从而接回审批断点而不是重跑整个 ReAct。
         """
         now = now_iso()
-        with self.db._conn() as conn:  # noqa: SLF001
+        with self.db.conn() as conn:  # noqa: SLF001
             rows = conn.execute(
                 "UPDATE task_runs SET status='interrupted', updated_at=?"
                 " WHERE status IN ('running','awaiting_approval')",
@@ -119,10 +117,9 @@ class TaskStore:
         return checkpoint_id
 
     def latest_checkpoint(self, turn_id: str) -> dict[str, Any] | None:
-        row = self.db._row(  # noqa: SLF001
-            self.db._conn()  # noqa: SLF001
-            .execute("SELECT * FROM turn_checkpoints WHERE turn_id=? ORDER BY step DESC, created_at DESC LIMIT 1", (turn_id,))
-            .fetchone()
+        row = self.db._fetchone(
+            "SELECT * FROM turn_checkpoints WHERE turn_id=? ORDER BY step DESC, created_at DESC LIMIT 1",
+            (turn_id,),
         )
         if not row:
             return None
@@ -138,10 +135,9 @@ class TaskStore:
     # 工具执行去重（幂等）
     # ------------------------------------------------------------------ #
     def saved_tool(self, turn_id: str, step: int, call_id: str) -> dict[str, Any] | None:
-        return self.db._row(  # noqa: SLF001
-            self.db._conn()  # noqa: SLF001
-            .execute("SELECT * FROM tool_executions WHERE turn_id=? AND step=? AND call_id=?", (turn_id, step, call_id))
-            .fetchone()
+        return self.db._fetchone(
+            "SELECT * FROM tool_executions WHERE turn_id=? AND step=? AND call_id=?",
+            (turn_id, step, call_id),
         )
 
     def save_tool(
@@ -155,9 +151,7 @@ class TaskStore:
         )
 
     def tool_count(self, turn_id: str) -> int:
-        row = self.db._row(  # noqa: SLF001
-            self.db._conn().execute("SELECT COUNT(*) AS n FROM tool_executions WHERE turn_id=?", (turn_id,)).fetchone()  # noqa: SLF001
-        )
+        row = self.db._fetchone("SELECT COUNT(*) AS n FROM tool_executions WHERE turn_id=?", (turn_id,))
         return int(row["n"]) if row else 0
 
     # ------------------------------------------------------------------ #

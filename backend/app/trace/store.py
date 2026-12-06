@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterator
 
+from app.domain.db import Database
 from app.utils import avg_int, new_id, now_iso, percentile
 
 SCHEMA = """
@@ -74,31 +75,37 @@ def _row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
 
 
 class TraceStore:
-    def __init__(self, db_path: str) -> None:
-        self.db_path = str(Path(db_path))
+    def __init__(self, db: Database | str) -> None:
+        self.db = db if isinstance(db, Database) else Database(str(db))
+        self.db_path = self.db.path or ""
         self._write_lock = asyncio.Lock()
 
     # ------------------------------------------------------------------ #
     # 基础设施
     # ------------------------------------------------------------------ #
     @contextmanager
-    def _conn(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self.db_path, timeout=10)
-        conn.row_factory = sqlite3.Row
-        try:
+    def _conn(self) -> Iterator[Any]:
+        with self.db.conn() as conn:
             yield conn
-            conn.commit()
-        finally:
-            conn.close()
 
     async def _run(self, fn):
         return await asyncio.to_thread(fn)
 
     def init(self) -> None:
+        if self.db.dialect != "sqlite":
+            # MySQL：表结构由 Database.init() 统一建，这里只做列补齐
+            self.ensure_schema_columns()
+            return
         Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
         with self._conn() as conn:
             conn.execute("PRAGMA journal_mode=WAL")
             conn.executescript(SCHEMA)
+        # `CREATE TABLE IF NOT EXISTS` 对**已存在的旧表**是空操作：`Database.init()`
+        # 先建过一份更旧的 approvals，这里就补不进 `requester` / `decision_nonce`。
+        # 生产路径靠 main 启动时另调一次 `ensure_schema_columns()` 掩盖了这个问题，
+        # 但任何只调 init() 的调用方（测试、脚本、双轨网关）都会在第一次审批挂起时
+        # 撞上 "table approvals has no column named requester"。迁移属于 init 的职责。
+        self.ensure_schema_columns()
 
     # ------------------------------------------------------------------ #
     # Trace 生命周期
@@ -502,7 +509,16 @@ class TraceStore:
     def ensure_schema_columns(self) -> None:
         """轻量迁移：给旧库补 requester（审批发起人）与一次性决策令牌两列。"""
         with self._conn() as conn:
-            cols = {row[1] for row in conn.execute("PRAGMA table_info(approvals)").fetchall()}
+            if self.db.dialect == "mysql":
+                cols = {
+                    str(row["COLUMN_NAME"]).lower()
+                    for row in conn.execute(
+                        "SELECT COLUMN_NAME FROM information_schema.COLUMNS"
+                        " WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='approvals'"
+                    ).fetchall()
+                }
+            else:
+                cols = {row[1] for row in conn.execute("PRAGMA table_info(approvals)").fetchall()}
             if "requester" not in cols:
                 conn.execute("ALTER TABLE approvals ADD COLUMN requester TEXT")
             if "decision_nonce" not in cols:

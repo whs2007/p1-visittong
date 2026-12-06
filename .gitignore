@@ -74,3 +74,18 @@ docs/08-模板能力对齐与面试口径.md
 # docs/ 与 assets/ 留在本地供学习使用，git 永不追踪、不删除本地文件。
 docs/
 assets/
+
+# ===== TS 双轨：技能物化产物（由 contracts/skills.json 派生，不要入库）=====
+runtime-ts/.skills/
+runtime-ts/node_modules/
+
+# ===== 本地模型权重（601MB，绝不入库）=====
+backend/models/
+
+# ===== 测试/工具产生的临时目录 =====
+mem_layers_*/
+pip-unpack-*/
+data-gym-cache/
+
+# ===== 内部重构计划（不对公开仓库发布）=====
+重构计划书.md

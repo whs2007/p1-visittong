@@ -1,0 +1,136 @@
+{
+  "version": "0.2.0",
+  "note": [
+    "双轨 golden transcript 剧本：一条轨用 Python 自研 runtime 直接执行，另一条轨用",
+    "TypeScript + Pi Agent SDK 的 defineTool 链路执行。两条轨跑**同一份剧本、同一个起点",
+    "数据库快照**，比对规范化后的终态与事件序列。",
+    "",
+    "为什么要有这份剧本而不是随便跑几个工具：双轨一致性最容易在「边界行为」上分叉 ——",
+    "缺参数怎么追问、时段冲突怎么处理、距离超限是拒绝还是审批、跨技能调用怎么被挡。",
+    "这些分支平时不出现，一出现就是演示事故。剧本刻意覆盖它们。",
+    "",
+    "设计约束：",
+    "1. 剧本有序（一条会话的状态是累积的），不能打乱顺序执行；",
+    "2. plan_id 等实体 ID 用 ${var} 引用上一步结果，因为两个快照的 ID 是各自生成的；",
+    "3. 时间用未来日期（相对 today），避免与 seed_demo 的既有计划冲突；",
+    "4. 不调模型：这里验证的是「工具契约 + 执行语义 + 会话投影」，不是生成质量。"
+  ],
+  "script": [
+    {
+      "id": "read_todos",
+      "skill": "todo_query",
+      "user": "今天有什么安排？",
+      "tool": "query_todos",
+      "args": { "day": "today" }
+    },
+    {
+      "id": "read_plans",
+      "skill": "todo_query",
+      "user": "把今天的计划列一下",
+      "tool": "query_plans",
+      "args": { "day": "today" }
+    },
+    {
+      "id": "create_plan_ok",
+      "skill": "plan_create",
+      "user": "帮我约字节跳动望京店 12 月 15 号上午十点",
+      "tool": "create_visit_plan",
+      "args": {
+        "customer": "字节跳动",
+        "store": "望京店",
+        "planned_at": "2026-12-15T10:00:00+08:00"
+      },
+      "set_var": { "plan": "data.plan.plan_id", "customer": "data.plan.customer" }
+    },
+    {
+      "id": "create_plan_multi_store",
+      "skill": "plan_create",
+      "user": "约字节跳动 12 月 17 号上午十点",
+      "tool": "create_visit_plan",
+      "args": { "customer": "字节跳动", "planned_at": "2026-12-17T10:00:00+08:00" }
+    },
+    {
+      "id": "create_plan_missing_slot",
+      "skill": "plan_create",
+      "user": "帮我约个客户",
+      "tool": "create_visit_plan",
+      "args": { "customer": "美团" }
+    },
+    {
+      "id": "create_plan_conflict",
+      "skill": "plan_create",
+      "user": "12 月 15 号上午十点再约一个",
+      "tool": "create_visit_plan",
+      "args": { "customer": "阿里巴巴", "planned_at": "2026-12-15T10:00:00+08:00" }
+    },
+    {
+      "id": "create_plan_unknown_customer",
+      "skill": "plan_create",
+      "user": "约一下汇知图谱",
+      "tool": "create_visit_plan",
+      "args": { "customer": "汇知图谱", "planned_at": "2026-12-16T14:00:00+08:00" }
+    },
+    {
+      "id": "update_plan_topic",
+      "skill": "plan_update",
+      "user": "把刚才那个计划的主题改成年度框架沟通",
+      "tool": "update_visit_plan",
+      "args": { "plan_id": "${plan}", "topic": "年度框架沟通" }
+    },
+    {
+      "id": "checkin_ok",
+      "skill": "checkin",
+      "user": "我到了，签到",
+      "tool": "checkin",
+      "args": { "plan_id": "${plan}", "distance_m": 320 }
+    },
+    {
+      "id": "checkin_too_far",
+      "skill": "checkin",
+      "user": "我在两公里外，先签到试试",
+      "tool": "checkin",
+      "args": { "plan_id": "${plan}", "distance_m": 2500 }
+    },
+    {
+      "id": "checkout",
+      "skill": "checkout",
+      "user": "我走了，签退",
+      "tool": "checkout",
+      "args": { "plan_id": "${plan}" }
+    },
+    {
+      "id": "save_log",
+      "skill": "visit_log",
+      "user": "聊得不错，客户说下季度再评估",
+      "tool": "save_visit_log",
+      "args": {
+        "plan_id": "${plan}",
+        "summary": "与客户沟通了年度框架，客户表示下季度评估",
+        "feedback": "价格敏感，关注交付周期",
+        "next_action": "12 月底前发报价"
+      }
+    },
+    {
+      "id": "reminder",
+      "skill": "reminder",
+      "user": "给客户发个提醒，下周三再聊",
+      "tool": "send_notification",
+      "args": { "target": "字节跳动", "message": "下周三上午十点再沟通一次" }
+    },
+    {
+      "id": "cancel_needs_approval",
+      "skill": "plan_cancel",
+      "user": "把今天的计划取消掉",
+      "tool": "cancel_visit_plan",
+      "args": { "plan_id": "${plan}" }
+    },
+    {
+      "id": "cross_skill_denied",
+      "skill": "visit_log",
+      "user": "顺手把计划取消掉",
+      "tool": "cancel_visit_plan",
+      "args": { "plan_id": "${plan}" },
+      "expect_status": "denied"
+    }
+  ]
+}

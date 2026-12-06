@@ -1,0 +1,12 @@
+# 本地 embedding 后端（可选档）——不进主依赖
+#
+# 只有 knowledge_mode=hybrid_semantic 或 embedding_backend=local 时才需要。
+# demo 档（零依赖）不装也能跑，检索走哈希 + IDF/BM25。
+#
+#   uv pip install --python .venv/Scripts/python.exe -r backend/requirements-local-embed.txt
+#   python backend/scripts/fetch_embedding_model.py --repo Xenova/bge-base-zh-v1.5
+#
+# 为什么不是 sentence-transformers：torch 的 Windows 轮子默认捆 CUDA（2.5GB+），
+# 为一条 768 维小模型付这个磁盘和驱动风险不划算。ONNX 方案 40MB 依赖 + 15ms/条。
+onnxruntime>=1.17,<2.0
+tokenizers>=0.15,<1.0

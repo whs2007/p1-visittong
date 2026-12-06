@@ -18,21 +18,20 @@
 from __future__ import annotations
 
 import json
-import sqlite3
-from pathlib import Path
 from typing import Any
 
+from app.domain.db import Database
 from app.utils import now_iso
 
 
 class GovernanceStore:
-    def __init__(self, db_path: str) -> None:
-        self.db_path = str(Path(db_path))
+    def __init__(self, db: Database | str) -> None:
+        # 允许直接传 Database（MySQL/SQLite 由它决定方言），也兼容旧的路径字符串
+        self.db = db if isinstance(db, Database) else Database(str(db))
+        self.db_path = self.db.path or ""
 
-    def _conn(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path, timeout=10)
-        conn.row_factory = sqlite3.Row
-        return conn
+    def _conn(self) -> Any:
+        return self.db.raw_conn()
 
     def record(
         self,

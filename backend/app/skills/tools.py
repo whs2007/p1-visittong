@@ -209,7 +209,12 @@ async def create_visit_plan(args: dict[str, Any], ctx: ToolContext) -> ToolResul
     conflict = ctx.db.plan_conflict(ctx.user_id, merged["planned_at"])
     if conflict:
         idem = getattr(ctx, "idem", None)
-        if idem is not None and getattr(idem, "state", "") == "running" \
+        # 只有「重试」才认领既有业务行：判据是这条幂等键不是本次新建的
+        # （`is_first_attempt=False`）。只看 `state == "running"` 会把**新调用**
+        # 也当崩溃重放 —— 新调用的状态天然就是 running。踩过：约一个冲突时段
+        # 的计划，返回的是「已创建 + 那条旧计划」，用户以为建成功、其实没建。
+        if idem is not None and not idem.is_first_attempt \
+                and getattr(idem, "state", "") == "running" \
                 and conflict.get("owner_id") in (None, ctx.user_id):
             # 崩溃重放：账本停在 running，但业务表里已经有一条同时段的计划 ——
             # 那多半就是上一次已经成功的副作用，认领它，不要再建第二条。
@@ -315,7 +320,16 @@ async def update_visit_plan(args: dict[str, Any], ctx: ToolContext) -> ToolResul
     assert updated is not None
     fsm.plan(plan["plan_id"], "update", actor=ctx.user_id, trace_id=ctx.trace_id)
     await ctx.remember(last_plan_id=updated["plan_id"])
-    output = f"已把 {updated['customer_name']} 的计划从 {before['planned_at'][:16]} 改到 {updated['planned_at'][:16]}"
+    # 只回显**真正改动的**字段：原来无条件写「从 X 改到 Y」，改主题时会出现
+    # 「从 10:00 改到 10:00」这种自相矛盾的确认，用户会以为改错了时间。
+    described: list[str] = []
+    if "planned_at" in changes and before["planned_at"] != updated["planned_at"]:
+        described.append(f"时间从 {before['planned_at'][:16]} 改到 {updated['planned_at'][:16]}")
+    if "store_id" in changes:
+        described.append(f"门店改为 {updated.get('store_name') or '未指定'}")
+    if "topic" in changes and before.get("topic") != updated.get("topic"):
+        described.append(f"主题改为「{updated.get('topic') or ''}」")
+    output = f"已更新 {updated['customer_name']} 的拜访计划：" + ("；".join(described) or "内容未变化")
     return _remember(
         ctx,
         ToolResult("ok", output, {"card": plan_card(updated), "plan": plan_payload(updated), "changes": changes}),
@@ -543,7 +557,7 @@ async def transcribe_audio(args: dict[str, Any], ctx: ToolContext) -> ToolResult
 
 
 @registry.tool(
-    name="send_notification", label="发送通知", risk="medium", scope="write", skill="plan_cancel",
+    name="send_notification", label="发送通知", risk="medium", scope="write", skill="reminder",
     description="给客户发送拜访变更通知（MVP 写入 outbox 留痕）。",
     parameters={
         "type": "object",

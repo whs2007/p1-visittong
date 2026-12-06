@@ -8,7 +8,7 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       # 测试环境显式允许默认密钥（应用在 strict 模式下默认拒绝启动）
       AUTH_ALLOW_INSECURE_SECRET: "1"
@@ -21,6 +21,14 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: backend/requirements.lock
+
+      # 双轨对拍需要 Node 22：它才有原生的 TypeScript type stripping，
+      # 因此 runtime-ts 没有构建步骤（不产出 dist/，直接跑 .ts）。
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: runtime-ts/package-lock.json
 
       - name: Install (locked)
         run: |
@@ -41,11 +49,14 @@ jobs:
           # 需要强制时把最后一行改成 `pip-audit ... --strict`。
           pip-audit -r backend/requirements.lock || true
 
-      # 下面九步 = backend/scripts/verify_all.py 的九步（外加 pip-audit 与产物上传），
+      # 下面若干步 = backend/scripts/verify_all.py 的步骤（外加 pip-audit、npm ci 与产物上传），
       # 顺序与参数保持一致（分步是为了在 GitHub 上直接看出哪一环红了；
       # 改门禁请先改 verify_all.py，doc 一致性检查会验证两边的步骤没漏）
       - name: Lint
         run: python -m ruff check backend
+
+      - name: Contracts (exported artifacts must match code)
+        run: python backend/scripts/export_contracts.py --check
 
       - name: Unit & integration tests
         run: python -m pytest
@@ -80,6 +91,15 @@ jobs:
 
       - name: Crash injection (exactly-once)
         run: python backend/scripts/chaos_resume.py
+
+      - name: Install TS runtime deps
+        run: npm ci --prefix runtime-ts
+
+      - name: Twin-track parity (Python vs TS/Pi, 15-step golden transcript)
+        run: python backend/scripts/twin_parity.py
+
+      - name: Claim registry (every documented number must be readable)
+        run: python backend/scripts/verify_claims.py
 
       - name: Docs consistency (numbers must match code)
         run: python backend/scripts/verify_docs.py

@@ -25,6 +25,7 @@ import time
 from contextvars import ContextVar
 from typing import Any, AsyncIterator
 
+from app.agent.budget import BudgetReport, apply_budget, strip_meta
 from app.agent.compaction import compact_if_needed
 from app.agent.events import EventFactory
 from app.agent.hooks import ToolCall
@@ -210,7 +211,7 @@ class Orchestrator:
         slots: dict[str, Any],
         trace_id: str,
         user_id: str = "",
-    ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+    ) -> tuple[list[dict[str, Any]], dict[str, Any] | None, BudgetReport | None]:
         info = await compact_if_needed(
             tree=self.tree, session_id=session_id, settings=self.settings,
             summarizer=self._summarizer(),
@@ -233,9 +234,22 @@ class Orchestrator:
             active_skill=skill, slots=slots, entity=entity, memory_block=memory_block,
         )
         messages = [{"role": "system", "content": system}] + self.tree.messages(
-            session_id, self.settings.context_limit
+            session_id, self.settings.context_limit, with_meta=True,
         )
-        return messages, info
+        # 压缩之后仍可能超预算（单条工具输出过大 / 压缩被关掉）：按结构化优先级再裁一层。
+        messages, budget = apply_budget(
+            messages,
+            budget_tokens=self.settings.context_token_budget,
+            keep_recent=self.settings.context_budget_keep_recent,
+            tool_trim_tokens=self.settings.context_budget_tool_trim_tokens,
+            head_ratio=self.settings.tool_output_head_ratio,
+        )
+        if budget.changed or budget.overflow_tokens:
+            await self.traces.add_event(
+                trace_id, "context_budget", name="context_budget_applied",
+                payload=budget.summary(),
+            )
+        return strip_meta(messages), info, budget
 
     def _summarizer(self):
         """压缩摘要器：真模型优先，失败回退确定性摘要（离线/无 Key 时行为不变）。"""
@@ -453,12 +467,14 @@ class Orchestrator:
                     )
                     step_start = pending_step + 1
                     last_step = step_start
-                    messages, info = await self._prepare_context(
+                    messages, info, budget = await self._prepare_context(
                         session=turn_session, session_id=session_id, skill=skill,
                         slots=slots, trace_id=trace_id, user_id=user_id,
                     )
                     if info:
                         yield emit("compaction", **info)
+                    if budget is not None and (budget.changed or budget.overflow_tokens):
+                        yield emit("context_budget", **budget.summary())
                     self.tasks.save_checkpoint(
                         turn_id=turn_id, step=step_start, skill=skill, messages=messages,
                         slots=slots, tool_calls=tool_calls_count,
@@ -537,12 +553,14 @@ class Orchestrator:
                     await self.state.set_entity(session_id, {"last_customer_id": str(route.slots["customer_id"])})
 
                 # 4) 组装上下文（必要时先压缩）
-                messages, info = await self._prepare_context(
+                messages, info, budget = await self._prepare_context(
                     session=turn_session, session_id=session_id, skill=skill,
                     slots=slots, trace_id=trace_id, user_id=user_id,
                 )
                 if info:
                     yield emit("compaction", **info)
+                if budget is not None and (budget.changed or budget.overflow_tokens):
+                    yield emit("context_budget", **budget.summary())
                 # 初始检查点：进程在此后任一时刻崩溃都能从上下文恢复
                 self.tasks.save_checkpoint(
                     turn_id=turn_id, step=0, skill=skill, messages=messages, slots=slots,
@@ -691,12 +709,14 @@ class Orchestrator:
                     )
 
                 # 用最新树内容重建上下文（必要时压缩），进入下一轮
-                messages, info = await self._prepare_context(
+                messages, info, budget = await self._prepare_context(
                     session=turn_session, session_id=session_id, skill=skill,
                     slots=slots, trace_id=trace_id, user_id=user_id,
                 )
                 if info:
                     yield emit("compaction", **info)
+                if budget is not None and (budget.changed or budget.overflow_tokens):
+                    yield emit("context_budget", **budget.summary())
                 self.tasks.save_checkpoint(
                     turn_id=turn_id, step=step + 1, skill=skill,
                     messages=messages, slots=slots,

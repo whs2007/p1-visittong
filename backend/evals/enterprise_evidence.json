@@ -83,6 +83,7 @@
     "source": "backend/app/domain/knowledge_sync.py · tests/test_knowledge_sync.py"
   },
   "cost": {
+    "turns_in_run": 3,
     "totals": {
       "turns": 8,
       "tokens_in": 1970,
@@ -117,11 +118,22 @@
         "tokens_out": 45
       }
     },
-    "alerts": [],
+    "alerts": [
+      {
+        "name": "runtime_degraded",
+        "level": "critical",
+        "value": 1,
+        "threshold": 0,
+        "samples": 1,
+        "hint": "存在降级组件：redis:backend=memory；critical 表示多实例语义已不成立，不要横向扩容"
+      }
+    ],
     "method": "TestClient 跑 3 轮对话，读 /api/metrics/cost 的聚合结果",
     "source": "backend/app/api/routes_obs.py:_cost_summary · app/orchestrator/loop.py"
   },
   "tests": {
-    "skipped": true
+    "tests": 0,
+    "files": 0,
+    "method": "pytest --collect-only 统计"
   }
 }

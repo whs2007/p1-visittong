@@ -53,8 +53,8 @@ async def sync(
     """触发一次「Hive 全量 -> Kafka -> consumer embedding」链路（主管）。"""
     if user["role"] not in ("manager", "admin"):
         raise ApiError(403, "FORBIDDEN", "只有主管可以触发知识同步")
-    if ctx.knowledge.backend != "local":
-        raise ApiError(503, "KNOWLEDGE_UNAVAILABLE", getattr(ctx.knowledge, "backend_reason", "Milvus 未接入"))
+    if ctx.knowledge.backend not in ("local", "milvus"):
+        raise ApiError(503, "KNOWLEDGE_UNAVAILABLE", getattr(ctx.knowledge, "backend_reason", "知识后端未就绪"))
     event_id = ctx.events.emit("hive2kafka.knowledge_sync", {"mode": "full"})
     processed = ctx.events.drain(_sync_handler(ctx))
     ctx.db.add_audit(

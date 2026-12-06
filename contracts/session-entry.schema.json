@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://visittong.local/contracts/session-entry.schema.json",
+  "title": "VisittongSessionEntry",
+  "description": "会话 JSONL 单行；Python export_jsonl/import_jsonl 与 Pi SessionManager 共用。",
+  "type": "object",
+  "required": ["entry_id", "session_id", "parent_id", "role", "content", "created_at", "entry_type"],
+  "properties": {
+    "entry_id": { "type": "string", "minLength": 1 },
+    "session_id": { "type": "string", "minLength": 1 },
+    "parent_id": { "type": ["string", "null"] },
+    "role": { "enum": ["user", "assistant", "tool", "system", "context_edit", "compaction"] },
+    "content": { "type": "string" },
+    "tool_calls": { "type": ["string", "null"] },
+    "card": { "type": ["string", "null"] },
+    "is_leaf": { "type": "integer", "enum": [0, 1] },
+    "tool_call_id": { "type": ["string", "null"] },
+    "name": { "type": ["string", "null"] },
+    "created_at": { "type": "string", "format": "date-time" },
+    "entry_type": { "type": "string", "minLength": 1 },
+    "content_hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "P1-1 新增：entry 内容哈希，用于 DAG 血缘与压缩校验"
+    },
+    "causality_id": {
+      "type": "string",
+      "description": "P1-1 新增：因果链 ID，跨分支摘要合并时追踪来源"
+    }
+  },
+  "additionalProperties": true
+}

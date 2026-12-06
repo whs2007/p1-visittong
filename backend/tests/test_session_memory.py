@@ -359,3 +359,29 @@ def test_messages_normalize_tool_calls_for_openai(memory_db: Database) -> None:
     call = tree.messages("s1", limit=100)[1]["tool_calls"][0]
     assert call["type"] == "function"
     assert call["function"] == {"name": "todo_query", "arguments": '{"day":"today"}'}
+
+
+def test_entry_hash_and_causality_survive_jsonl_roundtrip(memory_db: Database) -> None:
+    """P1-1：每条 entry 带内容哈希 + 因果链 ID，跨 JSONL 往返不丢失。
+
+    这是「分支摘要合并 / 压缩后事实不丢」能被验证的前提：摘要可以重写，
+    但原话的哈希和因果来源必须能一路追回去。
+    """
+    tree = SessionTree(memory_db)
+    first = tree.append(session_id="s2", parent_id=None, role="user", content="第一次")
+    second = tree.append(
+        session_id="s2", parent_id=first["entry_id"], role="assistant", content="回复"
+    )
+    assert len(first["content_hash"]) == 64
+    assert second["causality_id"] == first["causality_id"]
+
+    text = tree.export_jsonl("s2")
+    rows = [json.loads(line) for line in text.splitlines()]
+    assert rows[0]["content_hash"] == first["content_hash"]
+    assert rows[1]["causality_id"] == first["causality_id"]
+
+    imported = tree.import_jsonl("s3", text)
+    assert imported["imported"] == 2
+    rows2 = [json.loads(line) for line in tree.export_jsonl("s3").splitlines()]
+    assert rows2[0]["content_hash"] == first["content_hash"]
+    assert rows2[1]["causality_id"] == rows2[0]["causality_id"]

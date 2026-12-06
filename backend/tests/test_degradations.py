@@ -45,7 +45,10 @@ def manager_client(tmp_path):
 
 
 def test_knowledge_degradation_is_reported(tmp_path):
-    settings = make_settings(tmp_path, knowledge_backend="milvus", milvus_uri="http://127.0.0.1:19530")
+    # 这个用例验证的是「后端连不上时降级原因要能说清」，所以必须指向一个
+    # 确定没人监听的端口。原来写的 19530 在 local 档起了真 Milvus 之后就不再
+    # 是「不可用」了，用例前提失效（不是代码回归）。
+    settings = make_settings(tmp_path, knowledge_backend="milvus", milvus_uri="http://127.0.0.1:19599")
     with TestClient(create_app(settings)) as client:
         login(client)
         metrics = client.get("/api/metrics").json()

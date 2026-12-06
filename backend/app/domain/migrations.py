@@ -269,6 +269,94 @@ def apply(sqlite_path: str | Path) -> list[int]:
     return applied
 
 
+# --------------------------------------------------------------------------- #
+# MySQL：同一份迁移清单，换执行器
+# --------------------------------------------------------------------------- #
+# SQLite 迁移函数直接用 sqlite3.Connection；MySQL 走 Database 的方言层。
+# DDL 复用同一批常量，避免「SQLite 升到 v3、MySQL 停在 v1」这种漂移。
+_MYSQL_ADD_COLUMNS: dict[int, list[tuple[str, str, str]]] = {
+    1: [
+        ("task_runs", "pending_approval_id", "VARCHAR(128)"),
+        ("task_runs", "pending_step", "INT"),
+        ("task_runs", "pending_call_id", "VARCHAR(128)"),
+        ("task_runs", "pending_tool", "VARCHAR(64)"),
+        ("users", "token_epoch", "INT NOT NULL DEFAULT 0"),
+        ("tool_executions", "attempt", "INT DEFAULT 1"),
+    ],
+    2: [],
+    3: [
+        ("approvals", "decision_nonce", "VARCHAR(128)"),
+        ("approvals", "nonce_used_at", "VARCHAR(32)"),
+        ("knowledge_docs", "source_version", "INT DEFAULT 0"),
+        ("knowledge_docs", "deleted_at", "VARCHAR(32)"),
+        ("traces", "cost_usd", "FLOAT DEFAULT 0"),
+    ],
+}
+
+_MYSQL_SCRIPTS: dict[int, str] = {1: _0001, 2: "", 3: _0003}
+
+
+def _mysql_has_column(db, table: str, column: str) -> bool:
+    row = db._fetchone(  # noqa: SLF001 - 迁移器与存储层同包
+        "SELECT COLUMN_NAME AS c FROM information_schema.COLUMNS"
+        " WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?",
+        (table, column),
+    )
+    return row is not None
+
+
+def apply_mysql(db) -> list[int]:
+    """在 MySQL 后端执行迁移；语义与 :func:`apply` 对齐（幂等、写版本表）。"""
+    import pymysql  # type: ignore
+
+    db._exec(  # noqa: SLF001
+        "CREATE TABLE IF NOT EXISTS schema_migrations ("
+        " version INT PRIMARY KEY, name VARCHAR(64) NOT NULL, applied_at VARCHAR(32) NOT NULL)"
+    )
+    applied: list[int] = []
+    for version, name, _fn in MIGRATIONS:
+        if db._fetchone(  # noqa: SLF001
+            "SELECT 1 AS x FROM schema_migrations WHERE version=?", (version,)
+        ):
+            continue
+        script = _MYSQL_SCRIPTS.get(version, "")
+        for statement in _sqlite_statements(script):
+            ddl = db.__class__._mysql_schema(statement)  # noqa: SLF001
+            try:
+                db._exec(ddl)  # noqa: SLF001
+            except pymysql.err.OperationalError as exc:
+                if exc.args and exc.args[0] in (1050, 1061):
+                    continue
+                raise
+        for table, column, ddl in _MYSQL_ADD_COLUMNS.get(version, []):
+            if not _mysql_has_column(db, table, column):
+                db._exec(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")  # noqa: SLF001
+        db._exec(  # noqa: SLF001
+            "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?,?,?)",
+            (version, name, now_iso()),
+        )
+        applied.append(version)
+        log.info("migration applied on mysql: %s %s", version, name)
+    return applied
+
+
+def _sqlite_statements(script: str) -> list[str]:
+    """复用 _exec_script 的去注释 + 分号切分逻辑，但不绑定 sqlite 连接。"""
+    lines = []
+    for raw in script.splitlines():
+        if raw.strip().startswith("--"):
+            continue
+        lines.append(raw)
+    return [s for s in "\n".join(lines).split(";") if s.strip()]
+
+
+def current_version_mysql(db) -> int:
+    row = db._fetchone(  # noqa: SLF001
+        "SELECT COALESCE(MAX(version), 0) AS v FROM schema_migrations"
+    )
+    return int(row["v"]) if row else 0
+
+
 def current_version(sqlite_path: str | Path) -> int:
     path = str(sqlite_path)
     if not Path(path).exists():

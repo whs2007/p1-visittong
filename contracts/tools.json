@@ -1,0 +1,324 @@
+{
+  "contract_version": "0.2.0",
+  "tools": [
+    {
+      "name": "cancel_visit_plan",
+      "label": "取消计划",
+      "description": "取消拜访计划。高危操作，必须经过人工审批。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "plan_id": {
+            "type": "string",
+            "description": "计划 ID"
+          }
+        },
+        "required": []
+      },
+      "risk": "high",
+      "scope": "write",
+      "roles": [
+        "sales",
+        "manager",
+        "admin"
+      ],
+      "skill": "plan_cancel",
+      "enabled": true,
+      "slot_filling": false,
+      "card": "visit_plan"
+    },
+    {
+      "name": "checkin",
+      "label": "到店签到",
+      "description": "到店签到：传入门店距离 distance_m（米）。500 米内直接成功，500~2000 米需审批，超过 2000 米拒绝。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "plan_id": {
+            "type": "string",
+            "description": "计划 ID，缺省取最近的待拜访计划"
+          },
+          "distance_m": {
+            "type": "integer",
+            "description": "当前位置到门店的距离（米）"
+          }
+        },
+        "required": []
+      },
+      "risk": "medium",
+      "scope": "write",
+      "roles": [
+        "sales",
+        "manager",
+        "admin"
+      ],
+      "skill": "checkin",
+      "enabled": true,
+      "slot_filling": false,
+      "card": "checkin_result"
+    },
+    {
+      "name": "checkout",
+      "label": "离店签退",
+      "description": "拜访结束离店签退：把已签到（checked_in）的计划推进为已签退（checked_out）。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "plan_id": {
+            "type": "string",
+            "description": "计划 ID，缺省取最近已签到的计划"
+          }
+        },
+        "required": []
+      },
+      "risk": "medium",
+      "scope": "write",
+      "roles": [
+        "sales",
+        "manager",
+        "admin"
+      ],
+      "skill": "checkout",
+      "enabled": true,
+      "slot_filling": false,
+      "card": "checkout_result"
+    },
+    {
+      "name": "create_visit_plan",
+      "label": "创建计划",
+      "description": "创建拜访计划。必填 customer（客户名称）与 planned_at（ISO 时间）；缺参数时会返回追问。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "customer": {
+            "type": "string",
+            "description": "客户名称或简称"
+          },
+          "planned_at": {
+            "type": "string",
+            "description": "拜访时间 ISO8601，例如 2026-11-04T10:00:00+08:00"
+          },
+          "store": {
+            "type": "string",
+            "description": "门店名称，缺省用客户默认门店"
+          },
+          "topic": {
+            "type": "string",
+            "description": "拜访主题"
+          }
+        },
+        "required": [
+          "customer",
+          "planned_at"
+        ]
+      },
+      "risk": "medium",
+      "scope": "write",
+      "roles": [
+        "sales",
+        "manager",
+        "admin"
+      ],
+      "skill": "plan_create",
+      "enabled": true,
+      "slot_filling": true,
+      "card": "visit_plan"
+    },
+    {
+      "name": "query_plans",
+      "label": "查询计划",
+      "description": "按日期或状态查询拜访计划列表，用于定位要修改/取消/签到的计划。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "description": "日期 YYYY-MM-DD 或 today"
+          },
+          "status": {
+            "type": "string",
+            "description": "planned/checked_in/done/cancelled"
+          }
+        },
+        "required": []
+      },
+      "risk": "low",
+      "scope": "read",
+      "roles": [
+        "sales",
+        "manager",
+        "admin"
+      ],
+      "skill": "todo_query",
+      "enabled": true,
+      "slot_filling": false,
+      "card": "plan_list"
+    },
+    {
+      "name": "query_todos",
+      "label": "查询待办",
+      "description": "查询当前销售今天（或指定日期）的拜访待办与关联计划。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "description": "日期 YYYY-MM-DD，缺省今天"
+          }
+        },
+        "required": []
+      },
+      "risk": "low",
+      "scope": "read",
+      "roles": [
+        "sales",
+        "manager",
+        "admin"
+      ],
+      "skill": "todo_query",
+      "enabled": true,
+      "slot_filling": false,
+      "card": "todo_list"
+    },
+    {
+      "name": "save_visit_log",
+      "label": "保存日志",
+      "description": "保存结构化拜访日志（summary 必填，feedback/next_action 可选），并关联最近计划。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "type": "string",
+            "description": "拜访发生了什么"
+          },
+          "feedback": {
+            "type": "string",
+            "description": "客户反馈"
+          },
+          "next_action": {
+            "type": "string",
+            "description": "下一步动作"
+          },
+          "follow_up_at": {
+            "type": "string",
+            "description": "跟进时间 ISO8601"
+          },
+          "plan_id": {
+            "type": "string",
+            "description": "关联计划 ID"
+          }
+        },
+        "required": [
+          "summary"
+        ]
+      },
+      "risk": "medium",
+      "scope": "write",
+      "roles": [
+        "sales",
+        "manager",
+        "admin"
+      ],
+      "skill": "visit_log",
+      "enabled": true,
+      "slot_filling": false,
+      "card": "visit_log"
+    },
+    {
+      "name": "send_notification",
+      "label": "发送通知",
+      "description": "给客户发送拜访变更通知（MVP 写入 outbox 留痕）。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "客户名称"
+          },
+          "message": {
+            "type": "string",
+            "description": "通知内容"
+          }
+        },
+        "required": [
+          "target",
+          "message"
+        ]
+      },
+      "risk": "medium",
+      "scope": "write",
+      "roles": [
+        "sales",
+        "manager",
+        "admin"
+      ],
+      "skill": "reminder",
+      "enabled": true,
+      "slot_filling": false,
+      "card": null
+    },
+    {
+      "name": "transcribe_audio",
+      "label": "录音转写",
+      "description": "把拜访录音转成文字并生成纪要（ASR 后端可配置：mock/faster_whisper/command）。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "file_path": {
+            "type": "string"
+          }
+        },
+        "required": []
+      },
+      "risk": "low",
+      "scope": "read",
+      "roles": [
+        "sales",
+        "manager",
+        "admin"
+      ],
+      "skill": "visit_log",
+      "enabled": true,
+      "slot_filling": false,
+      "card": null
+    },
+    {
+      "name": "update_visit_plan",
+      "label": "修改计划",
+      "description": "修改拜访计划的时间/门店/主题。plan_id 缺省时取当前会话最近操作的计划。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "plan_id": {
+            "type": "string",
+            "description": "计划 ID"
+          },
+          "planned_at": {
+            "type": "string",
+            "description": "新的拜访时间 ISO8601"
+          },
+          "store": {
+            "type": "string",
+            "description": "新的门店名称"
+          },
+          "topic": {
+            "type": "string",
+            "description": "新的拜访主题"
+          }
+        },
+        "required": []
+      },
+      "risk": "medium",
+      "scope": "write",
+      "roles": [
+        "sales",
+        "manager",
+        "admin"
+      ],
+      "skill": "plan_update",
+      "enabled": true,
+      "slot_filling": true,
+      "card": "visit_plan"
+    }
+  ]
+}

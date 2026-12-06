@@ -20,6 +20,7 @@ from app.api import (
     routes_knowledge,
     routes_memory,
     routes_obs,
+    routes_runtime,
     routes_visit,
 )
 from app.approvals import ApprovalManager
@@ -32,6 +33,7 @@ from app.domain.governance import GovernanceStore
 from app.domain.idempotency import IdempotencyStore
 from app.domain.knowledge_sync import KnowledgeSync
 from app.domain.migrations import apply as apply_migrations
+from app.domain.migrations import apply_mysql as apply_migrations_mysql
 from app.domain.pipeline import EventPipeline
 from app.domain.tasks import TaskStore
 from app.errors import ApiError, api_error_handler
@@ -103,7 +105,10 @@ async def lifespan(application: FastAPI):
     db.ensure_auth_columns()
     # 版本化迁移：governance_events / idempotency_effects / revoked_tokens /
     # login_attempts / task_runs.pending_approval_* 等
-    applied = apply_migrations(settings.sqlite_path)
+    if db.dialect == "mysql":
+        applied = apply_migrations_mysql(db)
+    else:
+        applied = apply_migrations(settings.sqlite_path)
     if applied:
         log.info("schema migrations applied: %s", applied)
     tree = SessionTree(db)
@@ -112,7 +117,7 @@ async def lifespan(application: FastAPI):
     state = SessionState(settings)
     await state.init()
 
-    traces = TraceStore(settings.sqlite_path)
+    traces = TraceStore(db)
     traces.init()
     traces.ensure_schema_columns()
     # 审批过期收敛是幂等的（只改过期单），任何时候都可以跑；
@@ -140,9 +145,17 @@ async def lifespan(application: FastAPI):
     await audio.init()
 
     knowledge = build_knowledge(settings, db)
-    events = EventPipeline(db)
+    events = EventPipeline(
+        db,
+        kafka_bootstrap=settings.kafka_bootstrap_servers,
+        topic_prefix=settings.kafka_topic_prefix,
+    )
+    if events.backend == "kafka":
+        log.info("event pipeline: kafka %s", settings.kafka_bootstrap_servers)
+    elif events.backend_reason:
+        log.warning("event pipeline 回退 DB 档：%s", events.backend_reason)
     knowledge_sync = KnowledgeSync(db, knowledge, events)
-    if knowledge.backend == "local" and knowledge.count() == 0:
+    if knowledge.backend in ("local", "milvus") and knowledge.count() == 0:
         bootstrap_event = events.emit("hive2kafka.knowledge_sync", {"mode": "full", "bootstrap": True})
         sync_knowledge(db, knowledge)
         events.mark_processed(bootstrap_event)
@@ -165,8 +178,8 @@ async def lifespan(application: FastAPI):
     policy = PolicyEngine(registry, settings)
     llm = build_llm(settings)
     approvals = ApprovalManager(traces, settings.approval_timeout_s)
-    idem = IdempotencyStore(settings.sqlite_path)
-    governance = GovernanceStore(settings.sqlite_path)
+    idem = IdempotencyStore(db)
+    governance = GovernanceStore(db)
     ctx = AppContext(
         settings=settings, db=db, tree=tree, state=state, registry=registry,
         policy=policy, llm=llm, traces=traces, approvals=approvals, tasks=tasks, audio=audio,
@@ -232,6 +245,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(routes_knowledge.router)
     app.include_router(routes_obs.router)
     app.include_router(routes_memory.router)
+    app.include_router(routes_runtime.router)
 
     if FRONTEND_DIR.exists():
         app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")

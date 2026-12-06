@@ -10,12 +10,27 @@ Redis 只存热状态（meta/slots/entity/leaf 缓存），SQLite 的 entries �
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 from typing import Any
 
 from app.domain.db import Database
 from app.utils import new_id, now_iso
+
+
+def _entry_hash(*, role: str, content: str, tool_calls: str | None, card: str | None,
+                entry_type: str, created: str) -> str:
+    """条目内容哈希：压缩/分支合并时证明「摘要前的原话没被改写」。
+
+    只哈希内容性字段 + created_at；entry_id / parent_id 是结构字段，不入哈希。
+    """
+    payload = {
+        "role": role, "content": content, "tool_calls": tool_calls,
+        "card": card, "entry_type": entry_type, "created_at": created,
+    }
+    raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 def _openai_tool_calls(calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -46,6 +61,12 @@ def _openai_tool_calls(calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
 class SessionTree:
     def __init__(self, db: Database) -> None:
         self.db = db
+        try:
+            ensure_columns(db)
+        except sqlite3.Error:
+            # 表还没建好的场景（只构造对象不初始化 DB）交给调用方处理；
+            # 正常启动路径 main.py 会在 db.init() 之后显式调用。
+            pass
 
     # ------------------------------------------------------------------ #
     # 写入
@@ -65,30 +86,45 @@ class SessionTree:
     ) -> dict[str, Any]:
         entry_id = new_id("e")
         created = now_iso()
-        with self.db._conn() as conn:  # noqa: SLF001 - 同包内复用连接
+        tool_calls_json = json.dumps(tool_calls, ensure_ascii=False) if tool_calls else None
+        card_json = json.dumps(card, ensure_ascii=False) if card else None
+        content_hash = _entry_hash(
+            role=role, content=content, tool_calls=tool_calls_json, card=card_json,
+            entry_type=entry_type, created=created,
+        )
+        with self.db.conn() as conn:  # noqa: SLF001 - 同包内复用连接
+            parent_causality = None
             if parent_id is None:
                 row = conn.execute(
-                    "SELECT entry_id FROM session_entries WHERE session_id=? AND is_leaf=1", (session_id,)
+                    "SELECT entry_id, causality_id FROM session_entries "
+                    "WHERE session_id=? AND is_leaf=1", (session_id,)
                 ).fetchone()
                 parent_id = row[0] if row else None
+                parent_causality = row[1] if row else None
+            else:
+                row = conn.execute(
+                    "SELECT causality_id FROM session_entries WHERE entry_id=?", (parent_id,)
+                ).fetchone()
+                parent_causality = row[0] if row else None
+            causality_id = parent_causality or entry_id
             conn.execute("UPDATE session_entries SET is_leaf=0 WHERE session_id=? AND is_leaf=1", (session_id,))
             conn.execute(
                 "INSERT INTO session_entries (entry_id,session_id,parent_id,role,content,tool_calls,card,"
-                "is_leaf,tool_call_id,name,created_at,entry_type) VALUES (?,?,?,?,?,?,?,1,?,?,?,?)",
+                "is_leaf,tool_call_id,name,created_at,entry_type,content_hash,causality_id) "
+                "VALUES (?,?,?,?,?,?,?,1,?,?,?,?,?,?)",
                 (
-                    entry_id, session_id, parent_id, role, content,
-                    json.dumps(tool_calls, ensure_ascii=False) if tool_calls else None,
-                    json.dumps(card, ensure_ascii=False) if card else None,
-                    tool_call_id, name, created, entry_type,
+                    entry_id, session_id, parent_id, role, content, tool_calls_json, card_json,
+                    tool_call_id, name, created, entry_type, content_hash, causality_id,
                 ),
             )
         return {
             "entry_id": entry_id, "parent_id": parent_id, "role": role,
             "content": content, "created_at": created, "entry_type": entry_type,
+            "content_hash": content_hash, "causality_id": causality_id,
         }
 
     def set_leaf(self, session_id: str, entry_id: str) -> bool:
-        with self.db._conn() as conn:
+        with self.db.conn() as conn:
             exists = conn.execute(
                 "SELECT 1 FROM session_entries WHERE entry_id=? AND session_id=?", (entry_id, session_id)
             ).fetchone()
@@ -99,7 +135,7 @@ class SessionTree:
             return True
 
     def delete_session(self, session_id: str) -> None:
-        with self.db._conn() as conn:
+        with self.db.conn() as conn:
             conn.execute("DELETE FROM session_entries WHERE session_id=?", (session_id,))
 
     def compact(
@@ -123,11 +159,16 @@ class SessionTree:
             return None
         summary_id = new_id("e")
         created = now_iso()
-        with self.db._conn() as conn:
+        summary_hash = _entry_hash(
+            role="summary", content=summary_text, tool_calls=None, card=None,
+            entry_type="compaction", created=created,
+        )
+        with self.db.conn() as conn:
             conn.execute(
                 "INSERT INTO session_entries (entry_id,session_id,parent_id,role,content,is_leaf,"
-                "created_at,entry_type) VALUES (?,?,?,?,?,0,?,?)",
-                (summary_id, session_id, None, "summary", summary_text, created, "compaction"),
+                "created_at,entry_type,content_hash,causality_id) VALUES (?,?,?,?,?,0,?,?,?,?)",
+                (summary_id, session_id, None, "summary", summary_text, created,
+                 "compaction", summary_hash, summary_id),
             )
             conn.execute(
                 "UPDATE session_entries SET parent_id=? WHERE entry_id=?",
@@ -243,7 +284,7 @@ class SessionTree:
 
         mapping: dict[str, str] = {}
         last_id: str | None = None
-        with self.db._conn() as conn:  # noqa: SLF001
+        with self.db.conn() as conn:  # noqa: SLF001
             for row in import_rows:
                 old_id = str(row.get("entry_id") or row.get("id") or "")
                 new_id_value = new_id("e")
@@ -251,18 +292,29 @@ class SessionTree:
                     mapping[old_id] = new_id_value
                 parent_old = row.get("parent_id")
                 parent_new = mapping.get(str(parent_old)) if parent_old else None
+                created = str(row.get("created_at") or now_iso())
+                role = str(row.get("role"))
+                entry_type = str(row.get("entry_type") or "message")
+                tool_calls_raw = row.get("tool_calls") if isinstance(row.get("tool_calls"), str) else None
+                card_raw = row.get("card") if isinstance(row.get("card"), str) else None
+                if row.get("content_hash"):
+                    content_hash = str(row["content_hash"])
+                else:
+                    content_hash = _entry_hash(
+                        role=role, content=str(row.get("content") or ""),
+                        tool_calls=tool_calls_raw, card=card_raw,
+                        entry_type=entry_type, created=created,
+                    )
+                causality_id = str(row.get("causality_id") or mapping.get(str(row.get("causality_id"))) or new_id_value)
                 conn.execute(
                     "INSERT INTO session_entries (entry_id,session_id,parent_id,role,content,tool_calls,"
-                    "card,is_leaf,tool_call_id,name,created_at,entry_type) "
-                    "VALUES (?,?,?,?,?,?,?,0,?,?,?,?)",
+                    "card,is_leaf,tool_call_id,name,created_at,entry_type,content_hash,causality_id) "
+                    "VALUES (?,?,?,?,?,?,?,0,?,?,?,?,?,?)",
                     (
-                        new_id_value, session_id, parent_new,
-                        str(row.get("role")), row.get("content"),
-                        row.get("tool_calls") if isinstance(row.get("tool_calls"), str) else None,
-                        row.get("card") if isinstance(row.get("card"), str) else None,
-                        row.get("tool_call_id"), row.get("name"),
-                        str(row.get("created_at") or now_iso()),
-                        str(row.get("entry_type") or "message"),
+                        new_id_value, session_id, parent_new, role, row.get("content"),
+                        tool_calls_raw, card_raw,
+                        row.get("tool_call_id"), row.get("name"), created, entry_type,
+                        content_hash, causality_id,
                     ),
                 )
                 last_id = new_id_value
@@ -313,13 +365,17 @@ class SessionTree:
         items.reverse()
         return items
 
-    def messages(self, session_id: str, limit: int = 40) -> list[dict[str, Any]]:
+    def messages(self, session_id: str, limit: int = 40, *, with_meta: bool = False) -> list[dict[str, Any]]:
         """转成 OpenAI 消息格式（供 LLM 使用），并应用 context_edit 修订。
 
         修订规则（对齐 Pi 的 context_edit 语义）：被 exclude 的条目**不删**，
         只是不进模型上下文；修订说明本身以 system 消息插在最前面。
         额外保护 tool 配对——assistant 的 tool_calls 被排除时，它产生的
         tool 结果必须一起排除，否则会构造出「孤儿 tool 消息」，多数 provider 直接 400。
+
+        with_meta=True 时每条消息附带 `_entry_id` / `_entry_type` / `_causality_id`，
+        供上下文预算层做裁剪决策与回查引用；这些下划线字段在发送给模型前会被
+        `app.agent.budget.strip_meta` 清掉，不会进入 provider 请求。
         """
         path = self.path(session_id, limit)
         excluded: set[str] = set()
@@ -367,6 +423,10 @@ class SessionTree:
                 base["name"] = item["name"]
             if role == "summary":
                 base = {"role": "system", "content": f"[历史摘要] {item['content'] or ''}"}
+            if with_meta:
+                base["_entry_id"] = item["entry_id"]
+                base["_entry_type"] = item.get("entry_type") or "message"
+                base["_causality_id"] = item.get("causality_id")
             out.append(base)
         return out
 
@@ -396,10 +456,14 @@ class SessionTree:
 
 
 def ensure_columns(db: Database) -> None:
-    """轻量迁移：补 tool_call_id/name/entry_type 列（仅 SQLite 旧库）。"""
+    """轻量迁移：补 tool_call_id/name/entry_type/content_hash/causality_id。"""
     if getattr(db, "dialect", "sqlite") != "sqlite":
+        _ensure_columns_mysql(db)
         return
     with sqlite3.connect(db.path) as conn:
+        tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "session_entries" not in tables:
+            return
         cols = {row[1] for row in conn.execute("PRAGMA table_info(session_entries)").fetchall()}
         if "tool_call_id" not in cols:
             conn.execute("ALTER TABLE session_entries ADD COLUMN tool_call_id TEXT")
@@ -407,3 +471,27 @@ def ensure_columns(db: Database) -> None:
             conn.execute("ALTER TABLE session_entries ADD COLUMN name TEXT")
         if "entry_type" not in cols:
             conn.execute("ALTER TABLE session_entries ADD COLUMN entry_type TEXT DEFAULT 'message'")
+        if "content_hash" not in cols:
+            conn.execute("ALTER TABLE session_entries ADD COLUMN content_hash TEXT")
+        if "causality_id" not in cols:
+            conn.execute("ALTER TABLE session_entries ADD COLUMN causality_id TEXT")
+
+def _ensure_columns_mysql(db: Database) -> None:
+    """MySQL 版轻量迁移：information_schema 查列，缺哪列补哪列。"""
+    with db.conn() as conn:
+        rows = conn.execute(
+            "SELECT COLUMN_NAME AS c FROM information_schema.COLUMNS"
+            " WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='session_entries'"
+        ).fetchall()
+        cols = {str(row["c"]).lower() for row in rows}
+        if not cols:
+            return
+        for column, ddl in (
+            ("tool_call_id", "VARCHAR(128)"),
+            ("name", "VARCHAR(64)"),
+            ("entry_type", "VARCHAR(64) DEFAULT 'message'"),
+            ("content_hash", "VARCHAR(64)"),
+            ("causality_id", "VARCHAR(128)"),
+        ):
+            if column not in cols:
+                conn.execute(f"ALTER TABLE session_entries ADD COLUMN {column} {ddl}")

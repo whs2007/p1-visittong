@@ -440,3 +440,28 @@ def test_replay_decision_blocks_stale_result_when_capability_tightened():
     action, reason = orch.replay_decision("cancel_visit_plan", "plan_cancel", True)
     assert action == "deny"
     assert reason and "CAPABILITY_DENIED" in reason
+
+
+def test_every_skill_can_actually_call_its_declared_tools():
+    """每个 Skill 至少有一个工具能被 guard 放行 —— 否则这个技能上线即死。
+
+    真实缺陷：`send_notification` 注册时写的是 `skill="plan_cancel"`，
+    而 `reminder` 技能在提示词里明确让模型调用它、`SKILLS["reminder"].tools`
+    也声明了它。guard 按**注册归属**校验，于是 reminder 技能下每次调用都返回
+    CAPABILITY_DENIED[cross_skill_denied]：技能目录里显示 PROD、模型也确实会
+    发起调用，但一个都执行不了。这类缺陷不会让任何测试变红，只会在演示时
+    「说了提醒、什么也没发生」。
+    """
+    session = default_session(registry)
+    dead: list[str] = []
+    for name, spec in SKILLS.items():
+        callable_tools = [
+            tool for tool in spec.tools
+            if session.guard_tool(tool, name)[0]
+        ]
+        if not callable_tools:
+            dead.append(f"{name}（声明 {spec.tools}，实际可调用 0 个）")
+    assert not dead, "以下 Skill 声明了工具但一个都调不动：" + "；".join(dead)
+
+    # 正向锚点：reminder 的核心动作必须真的能过
+    assert session.guard_tool("send_notification", "reminder")[0] is True

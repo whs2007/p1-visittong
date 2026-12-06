@@ -68,11 +68,11 @@ class LoginThrottleMiddleware:
             timespec="seconds"
         )
         try:
-            row = db._conn().execute(  # noqa: SLF001
-                "SELECT COUNT(*) FROM login_attempts WHERE client_ip=? AND ok=0 AND created_at>=?",
+            row = db._fetchone(
+                "SELECT COUNT(*) AS n FROM login_attempts WHERE client_ip=? AND ok=0 AND created_at>=?",
                 (ip, since),
-            ).fetchone()
-            return int(row[0]) if row else 0
+            )
+            return int(row["n"]) if row else 0
         except Exception:  # noqa: BLE001
             return 0
 

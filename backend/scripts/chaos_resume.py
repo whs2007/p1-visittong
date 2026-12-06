@@ -31,6 +31,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -38,7 +39,7 @@ sys.path.insert(0, str(BACKEND))
 
 WORK = BACKEND / "data" / "_chaos"
 DB_PATH = WORK / "chaos.db"
-MARKER = WORK / "marker"
+MARKER = Path(os.environ.get("CHAOS_MARKER") or (WORK / "marker"))
 
 
 # --------------------------------------------------------------------------- #
@@ -192,6 +193,35 @@ async def _child(db_path: str, turn_id: str, planned_at: str, delay_ms: int) -> 
 # --------------------------------------------------------------------------- #
 # 父进程：编排 + 断言
 # --------------------------------------------------------------------------- #
+def _future_slot(index: int) -> str:
+    """给第 index 个用例算一个**永远在未来**的时段。
+
+    原来硬编码 `2026-12-{index+1}T10:00`：跑到 2026-12-06 那天，第 6 个用例的时段
+    落进了过去，handler 正确地要求「换个时间」→ 用例假失败（5/6）。
+    这是测试装置的 bug，不是被测逻辑的问题，所以按时钟推导时段，让它可以一直跑。
+    """
+    base = datetime.now(timezone.utc).astimezone(timezone(timedelta(hours=8)))
+    return (base + timedelta(days=30 + index)).replace(
+        hour=10, minute=0, second=0, microsecond=0).isoformat()
+
+
+def _with_retry(read, attempts: int = 8):
+    """跑一个读库动作，遇到 `disk I/O error` 就短暂退避重试。
+
+    刚被 `kill -9` 的子进程可能正卡在 WAL 写入上，父进程紧接着读会偶发
+    `sqlite3.OperationalError: disk I/O error`——这是「我正在杀它」的副作用，
+    不是数据坏了。曾经因此让门禁在崩溃注入这一步假失败过一次。
+    """
+    last: Exception | None = None
+    for i in range(attempts):
+        try:
+            return read()
+        except sqlite3.OperationalError as exc:
+            last = exc
+            time.sleep(0.1 * (i + 1))
+    raise last  # type: ignore[misc]
+
+
 def _count_plans(db_path: str, owner: str, planned_at: str) -> int:
     conn = sqlite3.connect(db_path)
     try:
@@ -262,12 +292,22 @@ async def _resume(db_path: str, turn_id: str, planned_at: str) -> None:
         pass
 
 
+def _fresh_paths() -> tuple[Path, Path]:
+    """给本轮生成**全新的**库文件与 marker 路径。
+
+    原来的做法是「先删掉上一轮的文件再跑」，在本机被沙箱的删除保护直接拒绝
+    （`WinError 5`），整条门禁 0 秒变红——而「恰好一次」的结论跟文件名毫无关系。
+    改成 PID + 时间戳命名：不删任何东西，也就不存在删不掉这回事。
+    文件都在 `backend/data/_chaos/`（已 gitignore），留着反而方便事后查那一轮。
+    """
+    stamp = f"{os.getpid()}-{int(time.time())}"
+    return WORK / f"chaos-{stamp}.db", WORK / f"marker-{stamp}"
+
+
 def run_case(index: int, kill_offset_ms: int, delay_ms: int) -> dict:
     turn_id = f"chaos-{index}"
-    planned_at = f"2026-12-{index + 1:02d}T10:00:00+08:00"
+    planned_at = _future_slot(index)
     marker = MARKER
-    if marker.exists():
-        marker.unlink()
 
     env = dict(os.environ)
     env["CHAOS_CHILD"] = "1"
@@ -275,7 +315,8 @@ def run_case(index: int, kill_offset_ms: int, delay_ms: int) -> dict:
         [sys.executable, str(Path(__file__)), "--child",
          "--db", str(DB_PATH), "--turn", turn_id, "--planned-at", planned_at,
          "--delay-ms", str(delay_ms)],
-        env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        env={**env, "CHAOS_MARKER": str(marker)},
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
     )
     # 等子进程真正进入副作用窗口，再按偏移击杀
     deadline = time.time() + 30
@@ -292,15 +333,15 @@ def run_case(index: int, kill_offset_ms: int, delay_ms: int) -> dict:
     except subprocess.TimeoutExpired:
         pass
 
-    before_plans = _count_plans(str(DB_PATH), "sales-001", planned_at)
-    before_ledger = _ledger(str(DB_PATH), turn_id)
+    before_plans = _with_retry(lambda: _count_plans(str(DB_PATH), "sales-001", planned_at))
+    before_ledger = _with_retry(lambda: _ledger(str(DB_PATH), turn_id))
 
     # 重启装配（自动跑 reconcile_tool_attempts）+ 同契约重放
     asyncio.run(_resume(str(DB_PATH), turn_id, planned_at))
 
-    after_plans = _count_plans(str(DB_PATH), "sales-001", planned_at)
-    after_ledger = _ledger(str(DB_PATH), turn_id)
-    effects = _effects(str(DB_PATH), turn_id)
+    after_plans = _with_retry(lambda: _count_plans(str(DB_PATH), "sales-001", planned_at))
+    after_ledger = _with_retry(lambda: _ledger(str(DB_PATH), turn_id))
+    effects = _with_retry(lambda: _effects(str(DB_PATH), turn_id))
     ok = (
         after_plans == 1
         and len(after_ledger) == 1
@@ -322,6 +363,7 @@ def run_case(index: int, kill_offset_ms: int, delay_ms: int) -> dict:
 
 
 def main() -> int:
+    global DB_PATH, MARKER
     parser = argparse.ArgumentParser()
     parser.add_argument("--child", action="store_true")
     parser.add_argument("--db", default=str(DB_PATH))
@@ -336,12 +378,15 @@ def main() -> int:
         return 0
 
     WORK.mkdir(parents=True, exist_ok=True)
-    if DB_PATH.exists():
-        DB_PATH.unlink()
-    asyncio.run(build(str(DB_PATH)))  # 初始化 schema + 种子数据
+    db_path, marker_base = _fresh_paths()
+    DB_PATH = db_path
+    asyncio.run(build(str(db_path)))  # 初始化 schema + 种子数据
 
     offsets = [5, 25, 45, 65, 90, 120][: args.iterations]
-    results = [run_case(i, offset, args.delay_ms) for i, offset in enumerate(offsets)]
+    results = []
+    for i, offset in enumerate(offsets):
+        MARKER = Path(f"{marker_base}-{i}")
+        results.append(run_case(i, offset, args.delay_ms))
     for row in results:
         print(json.dumps(row, ensure_ascii=False))
     passed = sum(1 for r in results if r["exactly_once"])

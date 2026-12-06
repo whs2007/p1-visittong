@@ -24,21 +24,20 @@
 from __future__ import annotations
 
 import json
-import sqlite3
-from pathlib import Path
 from typing import Any
 
+from app.domain.db import Database
 from app.utils import now_iso
 
 
 class IdempotencyStore:
-    def __init__(self, db_path: str) -> None:
-        self.db_path = str(Path(db_path))
+    def __init__(self, db: Database | str) -> None:
+        # 允许直接传 Database（MySQL/SQLite 由它决定方言），也兼容旧的路径字符串
+        self.db = db if isinstance(db, Database) else Database(str(db))
+        self.db_path = self.db.path or ""
 
-    def _conn(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path, timeout=10)
-        conn.row_factory = sqlite3.Row
-        return conn
+    def _conn(self) -> Any:
+        return self.db.raw_conn()
 
     # ------------------------------------------------------------------ #
     def begin(
@@ -139,6 +138,18 @@ class IdemScope:
     @property
     def state(self) -> str:
         return "done" if self._finished else str(self.prior.get("state") or "running")
+
+    @property
+    def is_first_attempt(self) -> bool:
+        """这条幂等键是不是**本次**才第一次落账。
+
+        区分「本次调用刚 claim、状态必然是 running」与「上次进程崩在 handler 里、
+        留下的 running」—— 后者才是「副作用状态未知，可以认领既有业务行」的场景。
+        少了这个区分，任何新调用都会被当成崩溃重放：`create_visit_plan` 撞上
+        同时段的既有计划时，会直接返回「已创建」并给出那条**旧**计划，
+        用户以为新建成功、实际什么也没建。
+        """
+        return bool(self.prior.get("created"))
 
     @property
     def is_replay(self) -> bool:

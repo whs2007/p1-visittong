@@ -13,7 +13,7 @@
 |---|---|
 | 版本 | v0.10 · 2026-11-08 |
 | 运行 | ✅ 可运行；Mock 模式无需 API Key，Redis / MySQL 不可用时自动降级 |
-| 测试 | `pytest` **184 passed**（FSM、断点续跑与能力指纹、执行契约、幂等与崩溃对账、路由回退与会话卫生、会话分支与上下文修订、记忆分层/召回/投毒/撤销、输出脱敏/裁剪/引用化、审批一次性令牌、知识同步版本/重试/DLQ、权限治理、执行期能力边界、人工通道豁免、ASR、知识检索与混合排序、token 估算与裁剪、降级台账、SQL 方言、观测） |
+| 测试 | `pytest` **214 条用例**（208 passed / 6 skipped——6 条依赖真 Milvus / 真 Kafka，本机显式跳过；覆盖 FSM、断点续跑与能力指纹、执行契约、幂等与崩溃对账、路由回退与会话卫生、会话分支与上下文修订、记忆分层/召回/投毒/撤销、输出脱敏/裁剪/引用化、审批一次性令牌、知识同步版本/重试/DLQ、权限治理、执行期能力边界、人工通道豁免、ASR、知识检索与混合排序、token 估算与裁剪、降级台账、SQL 方言、观测、双轨对拍与网关） |
 | 评测门禁 | `run_eval.py --trials 5` 25 条用例 × 5 轮 = **125 次执行**，通过率 1.0、95% Wilson CI [0.9702, 1.0]；路由 1.0 / 审批覆盖 1.0 / 违规 0；1 条需真模型的用例显式跳过 |
 | 企业级数据 | `enterprise_evidence.py` **6 组**实测（输出 −87.5% 字符 / PII 4 处 / 重放 5→1 / 并发 6→1 / 同步 stale 与 DLQ / token 与成本），结果落 `evals/enterprise_evidence.json` |
 | 崩溃注入 | `chaos_resume.py` 真 `kill -9`，6/6 用例满足「副作用恰好一次」 |
@@ -23,7 +23,7 @@
 | 并发正确性 | `sync_stress.py`：8 线程 × 400 事件，naive 先查后写 **3~7/40** 文档被旧事件覆盖（重复 3 次 `[5,5,3]`），SQL 版本守卫 **0/40**（3 次全 0；单线程两者都是 0） |
 | 文档一致性 | `verify_docs.py` 把「文档里的数字」与「代码/用例/脚本里的真实数字」对一遍，不一致即红；当前 0 处不一致 |
 | 演示 | `backend/scripts/smoke_scenarios.py` 7 组可复现场景（含双通道治理与能力快照），看板 100% 成功率 / 5 条种子 Trace |
-| 工程化 | `verify_all.py` / `make verify` 共 **11** 步（lint + test + memory + eval + evidence + retrieval + token + sync + smoke + chaos + docs）、Dockerfile（非 root + healthcheck）、docker-compose（app + redis）、GitHub Actions（逐步对应）、依赖哈希锁定 |
+| 工程化 | `verify_all.py` / `make verify` 共 **14** 步（lint + contracts + test + memory + eval + evidence + retrieval + token + sync + smoke + chaos + twin + claims + docs）、双轨对拍（Python vs TS/Pi 15 步 0 差异）、Dockerfile（非 root + healthcheck）、docker-compose（app + redis）、GitHub Actions（逐步对应）、依赖哈希锁定 |
 | 技术栈 | Python 3.11+ / FastAPI / SQLite（可选 MySQL、Redis）/ Vue3 / SSE / pytest / ruff |
 
 > [!IMPORTANT]
@@ -147,10 +147,21 @@ p1-visittong/
 │     ├─ llm/              mock + OpenAI 兼容客户端
 │     └─ trace/            Trace 存储与种子数据
 ├─ memory/                 记忆文件：AGENTS.md（项目级）+ agents/<name>.md（Agent 级）
+├─ contracts/              跨栈契约（单一真源）：tools / skills / golden-cases / 事件 / 会话 entry
+├─ runtime-ts/             TypeScript 侧 runtime：Pi Agent SDK 装配（defineTool / skills / SessionManager）
 ├─ frontend/               Vue3 单页控制台（含登录、工作台、审批、看板）
 ├─ scripts/                备份 / 恢复脚本
 └─ data/                   运行时 SQLite（已忽略，不入库）
 ```
+
+**双轨：同一套契约，两个 runtime。** 简历写的是「Pi Agent SDK + TypeScript」，而业务语义（策略、审批、幂等、FSM、审计）在 Python 侧 —— 硬在 TS 里复刻一遍就是两个真相。所以做成两层：
+
+- `backend/scripts/export_contracts.py` 把 10 个工具与 8 个技能的**唯一一份定义**导出到 `contracts/{tools,skills}.json`（`--check` 检测漂移）；
+- `runtime-ts/src` 只读导出物装配：`defineTool()` × 10（schema 直接来自导出物，不手写）、`loadSkillsFromDir()` 装 8 个技能、`SessionManager` 存会话、`createAgentSession()` 一条调用组装完；
+- TS 的 `defineTool.execute` 落到 `POST /api/runtime/tool`，走与 `/chat` **同一条** `ToolPipeline` —— 能力边界、策略、审批、幂等账本、FSM、审计、输出治理、会话 entry 全在同一处，**不双实现**；
+- `backend/scripts/twin_parity.py` 起两个独立服务实例（各带一份同种子数据库），跑 15 步 golden 剧本比对 status / card / decision / 输出 / 事件序列 / 血缘哈希 / 会话投影。**实测 15 步 0 差异**。
+
+对拍过程中抓到并修掉的真实缺陷（这些比「0 差异」更有价值）：`create_visit_plan` 撞同时段既有计划时被幂等判据误认作「崩溃重放」，返回「已创建 + 旧计划」；`send_notification` 归属写错导致 `reminder` 技能一个工具都调不动（测试全绿、演示时「说了提醒什么也没发生」）；`TraceStore.init()` 在 SQLite 档不跑列迁移，只有 `main` 启动流程补列。详见 `docs/14-双轨一致性.md`。
 
 **一次对话怎么走**：HTTP/SSE 请求 → 鉴权与归属校验 → 混合路由（规则置信度 ≥0.9 直通，其余走 LLM Function Calling 分类，低置信或异常回退规则）→ 选中一个 Skill → 槽位填充 / 指代消解 → Tool Policy（读写 scope、角色、风险）→ 高危操作挂起审批 → 工具执行与检查点落盘 → 卡片 / 增量事件回流 → Trace 与指标。
 
@@ -194,7 +205,7 @@ python scripts/smoke_scenarios.py                # 端到端 7 组（服务需�
 | 人工降级通道 | `POST /api/plans/{id}/cancel` 仅 manager/admin，**显式豁免 Agent 审批**并写 `waiver_reason`；`GET /api/governance/manual-overrides` 拉豁免台账（主管），同一次豁免只计一条（`governance_events` 优先于 `audit_log` 历史记录）。仍走 FSM 与审计 |
 | 治理与审计 | 两张表分工：`audit_log` 记「谁做了什么」，`governance_events` 只追加、记「治理状态为什么变了」（工具启停、Agent 热更新、审批豁免、Token 撤销）；`GET /api/audit`、`GET /api/governance/events`（主管）；写工具、审批决策、手工接口、知识同步、ASR 均留痕；`Idempotency-Key` 防重放 |
 | 录音 → 纪要 | 分片上传 → Redis/内存聚合 → ASR（mock / faster_whisper / command）→ 结构化纪要 |
-| 知识检索 | 本地向量索引（hash-gram embedding + 余弦）+ Milvus 适配接口；精确匹配失败时语义兜底 |
+| 知识检索 | 可插拔 embedding 后端：`hash`（零依赖，默认）/ `local`（bge-base-zh ONNX，CPU 15ms/条）；检索为 IDF 覆盖度 + BM25 混合打分，Milvus 或 SQLite 两种索引；语义只在「字面完全对不上且语义明显第一」时兜底，不做重排（实测重排是负收益，见 `docs/13`） |
 | 数据管道 | `domain/pipeline.py` 用事件箱 + `drain()` 模拟 Hive → Kafka 同步 |
 | schema 演进 | `domain/migrations.py`：版本化迁移（`schema_migrations` + `BEGIN IMMEDIATE` 单事务），不再散落 `PRAGMA` + `ALTER`；逐条执行而非 `executescript`（后者隐式 COMMIT，会把「要么全成」变成「成一半」） |
 | 可观测 | `GET /api/metrics`、`/api/metrics/prometheus`（带 `# HELP` / `# TYPE`）、`/api/traces?status=&skill=`；日志为单行 JSON + `request_id` + `trace_id`，`X-Request-Id` 可跨端对齐 |
@@ -226,7 +237,9 @@ python scripts/smoke_scenarios.py                # 端到端 7 组（服务需�
 三个刻意的取舍，被问到可以直接讲：
 
 1. **记忆分两路注入，而不是全塞进去**：`preference` 常驻（最多 3 条），`fact` 按当前输入召回。理由是实测出来的——「拜访尽量排在下午」在「帮我安排明天的拜访」这句话里一个关键词都对不上，但它恰恰最该在这时生效；纯相似度召回必然漏，所以偏好单独走常驻通道。
-2. **召回用字符二元组而不是 embedding**：项目要能离线跑（Mock 模式无 Key、无网络），召回必须可测试、可解释。代价是同义改写（「下午」vs「午后」）召不回，这是词汇级天花板，不假装是语义检索。
+2. **记忆召回用字符二元组而不是 embedding**：项目要能离线跑（Mock 模式无 Key、无网络），召回必须可测试、可解释。代价是同义改写（「下午」vs「午后」）召不回，这是词汇级天花板，不假装是语义检索。
+   > 注意区分：**记忆召回**（`memory/recall.py`）固定走词汇级；**知识检索**（`adapters/knowledge.py`）支持真 embedding，
+   > 但实测在标注集上对 Recall@1 零提升（字面分已饱和），所以只当兜底用。两处口径不同，不要混着讲。
 3. **记忆写入不许模型自己决定**：写记忆要过门禁、要有来源（`source_session_id` / `source_entry_id`）、要进治理台账。让模型「自己总结然后写库」，写进去的东西既无法归因也无法撤回，一句玩笑会被固化成永久偏好。
 
 ## 6. 鉴权与权限
@@ -251,7 +264,7 @@ python scripts/smoke_scenarios.py                # 端到端 7 组（服务需�
 | 环节 | 命令 | 结果 |
 |---|---|---|
 | 静态检查 | `ruff check backend` | 0 告警（E/F/I 全开） |
-| 单元 / 集成 | `python -m pytest` | **184 passed** |
+| 单元 / 集成 | `python -m pytest` | **214 条用例**（208 passed / 6 skipped） |
 | 行为评测 | `python backend/scripts/run_eval.py --trials 5` | 25 条 × 5 轮 = **125 次执行**：通过率 1.0（95% Wilson CI [0.9702, 1.0]）/ 路由 1.0 / 审批覆盖 1.0 / 禁调工具违规 0；1 条需真模型的用例显式跳过 |
 | 企业级数据 | `python backend/scripts/enterprise_evidence.py` | **6 组**实测，见下表 |
 | 端到端冒烟 | `python backend/scripts/smoke_scenarios.py` | **7/7**（含双通道治理、能力快照、断点续跑兼容） |
@@ -261,6 +274,9 @@ python scripts/smoke_scenarios.py                # 端到端 7 组（服务需�
 | 检索 A/B | `python backend/scripts/retrieval_eval.py` | hybrid **Recall@1 96.7%** vs vector 91.1%（1140 篇）；p=0.0156；延迟 −73.8% |
 | token 治理 | `python backend/scripts/token_governance.py` | 裁剪离散度 **1.72× → 1.34×**；估算器 MAE **5.7%** |
 | 并发压测 | `python backend/scripts/sync_stress.py` | naive **3~7/40** 陈旧覆盖 → 守卫 **0/40**（8 线程 / 400 事件 / 重复 3 次） |
+| 契约单一真源 | `python backend/scripts/export_contracts.py --check` | **10** 个 Tool / **8** 个 Skill，版本 `0.2.0`；导出物与代码漂移即非 0 退出 |
+| 双轨对拍 | `python backend/scripts/twin_parity.py` | 起两个服务实例各带一份同种子库，同一份 **15 步** golden 剧本：**0** 处差异；`content_hash` 两轨逐字节一致；Pi 会话投影字段无缺失 |
+| 声明账本 | `python backend/scripts/verify_claims.py` | **21** 条声明（文档数字 → 脚本 → 结果文件 → 期望）全部可读，**0 失败 / 0 过期** |
 | 文档一致性 | `python backend/scripts/verify_docs.py` | **0** 处不一致（首次运行报出 5 处） |
 | 真模型链路 | `python backend/scripts/live_smoke.py` | **5/5**（补全 / function calling / 意图分类 / 六段摘要 / tool_calls 回传格式），无密钥自动跳过、不进 CI |
 
@@ -276,7 +292,7 @@ python scripts/smoke_scenarios.py                # 端到端 7 组（服务需�
 | 评测可信度 | 25×5=125 次执行，1.0，**CI [0.9702, 1.0]**；P95 跨轮 1281–1572ms（+22.7%，故不作门禁） |
 | 知识同步 | 重复 3 次 → **写 1 次**（stale 2）；乱序 v3→v2 → 内容仍为 v3；删除后旧事件 → 不复活；失败 2 次重试后成功；死信 1 条重放成功 |
 | 成本 | 3 轮新对话：输入 1,970 / 输出 409 token，**297.4 token/轮**；示例单价下 $0.001488（单价由配置给，示例非报价） |
-| 测试资产 | **184** 条用例 |
+| 测试资产 | **214** 条用例（208 通过 / 6 跳过） |
 
 崩溃注入的实际分布（这才是它有价值的地方，不是「全绿」两个字）：
 
@@ -309,7 +325,7 @@ python scripts/smoke_scenarios.py                # 端到端 7 组（服务需�
 - 会话锁在 Redis 上（`SET NX` + owner token + Lua 校验删除）。Redis 不可用时降级为内存锁，**单机语义正确、多实例语义不成立**。
 - 前端用 `localStorage` 保存登录态：双人审批演示时主管在第二个标签登录会覆盖共享存储，销售标签请勿刷新（token 仍在内存中）。
 - `AUTH_ALLOW_INSECURE_SECRET=1` 只用于本地与 CI：它绕过「默认密钥拒绝启动」这条安全检查，任何非测试环境开启都等于自废鉴权。
-- **记忆召回是词汇级不是语义级**：字符二元组 + 覆盖率打分，同义改写（「下午」vs「午后」）召不回。要上语义只能换 embedding 检索，本项目为了「离线可跑、可解释」没做。
+- **记忆召回是词汇级不是语义级**：字符二元组 + 覆盖率打分，同义改写（「下午」vs「午后」）召不回。这是刻意的：离线可跑、可解释。**知识检索**另有一套可插拔 embedding（`EMBEDDING_BACKEND=auto|hash|local`），但实测对标注集 Recall@1 无提升，只用于字面完全对不上时的兜底——能力边界与证据见 `docs/13-语义检索边界与证据.md`。
 - **长期记忆是本项目的扩展，不是 Pi 的能力**：Pi 的记忆就是 `AGENTS.md` + 会话树；可撤销记忆库、召回、投毒门禁都是为了补上「谁写进来的、怎么撤回」这两问。文档里始终分开写，不混成「Pi 原生」。
 - **投毒门禁是启发式**：挡的是明显的元指令、伪造角色行、特殊 token 与超长内容，挡不住措辞隐蔽的偏好污染。真生产需要人工审核队列，本项目没有做。
 - **记忆写入目前只有显式接口**（`POST /api/memories`），没有「从对话里自动抽取偏好」：自动抽取要么靠模型（不可归因、会写入幻觉），要么靠规则（召回率低），我选择先不做而不是做个半成品。

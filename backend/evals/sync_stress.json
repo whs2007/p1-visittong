@@ -3,7 +3,7 @@
     "stale_skip": 295,
     "writes": 105,
     "lock_errors": 0,
-    "elapsed_ms": 656.5,
+    "elapsed_ms": 1979.5,
     "docs": 40,
     "stale_overwrites": 0,
     "content_mismatch": 0,
@@ -13,25 +13,25 @@
     ]
   },
   "naive_8t": {
-    "stale_skip": 278,
-    "writes": 122,
+    "stale_skip": 287,
+    "writes": 113,
     "lock_errors": 0,
-    "elapsed_ms": 327.0,
+    "elapsed_ms": 859.1,
     "docs": 40,
-    "stale_overwrites": 5,
-    "content_mismatch": 5,
+    "stale_overwrites": 1,
+    "content_mismatch": 1,
     "rounds": 3,
     "stale_runs": [
-      5,
-      4,
-      5
+      0,
+      3,
+      1
     ]
   },
   "guarded_1t": {
     "stale_skip": 295,
     "writes": 105,
     "lock_errors": 0,
-    "elapsed_ms": 1636.6,
+    "elapsed_ms": 3051.3,
     "docs": 40,
     "stale_overwrites": 0,
     "content_mismatch": 0,
@@ -41,10 +41,10 @@
     ]
   },
   "guarded_8t": {
-    "stale_skip": 284,
-    "writes": 116,
+    "stale_skip": 294,
+    "writes": 106,
     "lock_errors": 0,
-    "elapsed_ms": 473.0,
+    "elapsed_ms": 839.2,
     "docs": 40,
     "stale_overwrites": 0,
     "content_mismatch": 0,

@@ -1,0 +1,97 @@
+{
+  "generated_at": "2026-12-06T18:13:18+0800",
+  "golden_version": "0.2.0",
+  "contract_version": "0.2.0",
+  "steps": 15,
+  "passed": true,
+  "diff_count": 0,
+  "diffs": [],
+  "hash_probe": {
+    "consistent": true,
+    "python": "8ab8aaf19597b53aa09a27c87e5277f47dbfe3dbd7ac2fa2cf8a4a74bb4b5fec",
+    "ts": "8ab8aaf19597b53aa09a27c87e5277f47dbfe3dbd7ac2fa2cf8a4a74bb4b5fec",
+    "input": {
+      "role": "tool",
+      "content": "签到成功：字节跳动，距离门店 320 米。",
+      "card": "checkin_result",
+      "entry_type": "tool_result",
+      "created_at": "2026-12-06T10:00:00+08:00"
+    }
+  },
+  "session_projection": {
+    "entries": 15,
+    "ok": true,
+    "missing_fields": [],
+    "sample": [
+      {
+        "entry_id": "d023cc9a",
+        "parent_id": "aeb5b666",
+        "role": "tool",
+        "entry_type": "visittong.tool_result",
+        "content_hash": "74ca487ca2d0c5481356655e9c2e30868f4cd4b599aa8e7668a458f04a359777",
+        "has_causality_id": true
+      },
+      {
+        "entry_id": "43d967f2",
+        "parent_id": "d023cc9a",
+        "role": "tool",
+        "entry_type": "visittong.tool_result",
+        "content_hash": "aca2bdcd6fd2a0e1bf366351ec65646849481d941a87687c96d2a9fc6b02b960",
+        "has_causality_id": true
+      }
+    ]
+  },
+  "tracks": {
+    "python": {
+      "session_id": "s_20261206_181311_79c5",
+      "variables": {
+        "plan": "p_7af4c21bd893",
+        "customer": "字节跳动"
+      },
+      "statuses": [
+        "ok",
+        "ok",
+        "ok",
+        "need_input",
+        "need_input",
+        "need_input",
+        "need_input",
+        "ok",
+        "ok",
+        "denied",
+        "ok",
+        "ok",
+        "ok",
+        "approval_required",
+        "denied"
+      ]
+    },
+    "ts_pi": {
+      "session_id": "s_20261206_181315_6557",
+      "skills_loaded": 8,
+      "tools_registered": 10,
+      "variables": {
+        "plan": "p_350485586b8f",
+        "customer": "字节跳动"
+      },
+      "statuses": [
+        "ok",
+        "ok",
+        "ok",
+        "need_input",
+        "need_input",
+        "need_input",
+        "need_input",
+        "ok",
+        "ok",
+        "denied",
+        "ok",
+        "ok",
+        "ok",
+        "approval_required",
+        "denied"
+      ]
+    }
+  },
+  "workdir": "C:\\Users\\whs\\Desktop\\storymaker\\projects\\p1-visittong\\backend\\data\\_parity\\20261206-181303"
+}

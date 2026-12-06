@@ -1,0 +1,26 @@
+{
+  "contract_version": "0.2.0",
+  "skills_loaded": 8,
+  "skills_dir": "C:\\Users\\whs\\Desktop\\storymaker\\projects\\p1-visittong\\runtime-ts\\.skills\\v0.2.0",
+  "tools_registered": 10,
+  "tools_active": 10,
+  "tool_names": [
+    "cancel_visit_plan",
+    "checkin",
+    "checkout",
+    "create_visit_plan",
+    "query_plans",
+    "query_todos",
+    "save_visit_log",
+    "send_notification",
+    "transcribe_audio",
+    "update_visit_plan"
+  ],
+  "has_session": true,
+  "session_id": null,
+  "system_prompt_chars": 1479,
+  "contract_tools": 10,
+  "contract_skills": 8,
+  "system_prompt_has_preamble": true,
+  "system_prompt_active_skill": true
+}

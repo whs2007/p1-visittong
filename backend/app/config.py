@@ -47,6 +47,9 @@ class Settings(BaseSettings):
     sqlite_path: str = str(DATA_DIR / "visittong.db")
     db_backend: str = "sqlite"          # sqlite | mysql（MySQL 需 pymysql + 真实实例）
     mysql_dsn: str = ""                 # mysql://user:password@host:3306/dbname
+    # Kafka：空串=关闭（事件只落 DB 事件箱）；填了就走真实 broker 传输
+    kafka_bootstrap_servers: str = ""
+    kafka_topic_prefix: str = "visittong."
     session_ttl_s: int = 1800
     context_limit: int = 40
 
@@ -63,6 +66,9 @@ class Settings(BaseSettings):
     compaction_keep_recent: int = 12      # 保留最近 N 条（切点会避开 tool 结果）
     # 压缩摘要是否交给真模型（对齐 Pi：摘要由模型生成）；失败/超时自动回退确定性摘要
     llm_summary: bool = True
+    # 结构化预算（压缩之后仍超预算时的第二层）：硬事实不裁，工具原文先裁后丢
+    context_budget_keep_recent: int = 8       # 近窗对话条数（可截断不可丢）
+    context_budget_tool_trim_tokens: int = 240  # 单条工具输出裁剪目标（token）
 
     # ---------- 记忆（Pi 的 AGENTS.md 分层 + 长期记忆）----------
     enable_memory: bool = True
@@ -98,10 +104,24 @@ class Settings(BaseSettings):
     # ---------- 知识检索（生产 Milvus；本地降级向量索引）----------
     knowledge_backend: str = "local"   # local | milvus
     # vector = v0.8 的 n-gram 余弦；hybrid = IDF 覆盖度 + BM25 融合（默认）
-    # 保留两种是为了能对标注集做 A/B（scripts/retrieval_eval.py 出数）
+    # hybrid_semantic = hybrid 打底 + 真模型余弦补强（需 embedding_backend=local 才有意义）
+    # 保留三种是为了能对标注集做 A/B（scripts/retrieval_eval.py 出数）
     knowledge_mode: str = "hybrid"
     knowledge_dim: int = 256
+    # ---------- embedding 后端 ----------
+    # auto：有本地模型与依赖就用 local，否则退回零依赖 hash（demo 默认走这条路）
+    # hash：强制零依赖；local：强制本地 ONNX 模型，缺件直接报错不静默降级
+    embedding_backend: str = "auto"
+    embedding_model_dir: str = ""      # 空 = backend/models/bge-small-zh-v1.5
+    # 语义融合参数。数值由 scripts/semantic_probe.py 与 semantic_sweep.py 的实测分布定，
+    # 不是拍脑袋：绝对值（余弦）在正负例之间大面积重叠，能用的信号是相对名次。
+    semantic_weight: float = 0.35      # 仅 semantic_fusion=weighted 时生效
+    semantic_floor: float = 0.30       # weighted 归一化基线，不做准入
+    semantic_min_cos: float = 0.45     # 语义兜底的绝对下限（字面为 0 时才用得上）
+    semantic_margin: float = 0.04      # 必须领先第二名的幅度，防止在底噪里随便挑
+    semantic_fusion: str = "none"      # none（默认，只兜底不重排）| rrf | weighted，后者实测负收益
     milvus_uri: str = ""               # 例如 http://127.0.0.1:19530
+    milvus_collection: str = "visittong_knowledge"  # 多环境隔离用（冒烟/压测各自独立）
     knowledge_top_k: int = 5
     # 0.35 → 0.38：标注集（1140 篇语料）上负例误召回 16.7% → 8.3%，召回不变
     knowledge_min_score: float = 0.38

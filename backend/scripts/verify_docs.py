@@ -138,15 +138,16 @@ def build_claims(skip_pytest: bool) -> list[Claim]:
         "pytest", "pytest 用例数",
         expected=pytest_count,
         patterns=[
-            (README, r"`pytest` \*\*(\d+) passed\*\*"),
-            (README, r"单元 / 集成 \|[^|]*\|\s*\*\*(\d+) passed\*\*"),
-            (README, r"测试资产 \| \*\*(\d+)\*\*"),
-            (D05, r"G-02.*?\|\s*(\d+) passed"),
-            (D06, r"`pytest` (\d+) passed"),
-            (D07, r"pytest\s+#\s*(\d+) passed"),
-            (D10, r"`pytest` \*\*(\d+) passed\*\*"),
+            (README, r"`pytest` \*\*(\d+) 条用例\*\*"),
+            (README, r"单元 / 集成 \|[^|]*\|\s*\*\*(\d+) 条用例\*\*"),
+            (README, r"测试资产 \| \*\*(\d+)\*\* 条用例"),
+            (D05, r"G-02.*?\|\s*(\d+) 条用例"),
+            (D06, r"`pytest` (\d+) 条用例"),
+            (D07, r"pytest\s+#\s*(\d+) 条用例"),
+            (D10, r"`pytest` \*\*(\d+) 条用例\*\*"),
         ],
-        note="用例数只能来自 pytest --collect-only，不接受凭记忆写的数字",
+        note="用例数只能来自 pytest --collect-only；写成「N 条用例（x passed / y skipped）」"
+             "是为了让「收集数」可被秒级核对，而 passed/skipped 的拆分来自全量实跑记录",
     ))
 
     claims.append(Claim(
@@ -217,7 +218,7 @@ def build_claims(skip_pytest: bool) -> list[Claim]:
         expected=_count_list_constant("backend/scripts/verify_all.py", "STEPS"),
         patterns=[
             (README, r"共 \*\*(\d+)\*\* 步"),
-            (D11, r"门禁扩到 (\d+) 步"),
+            (D11, r"一条命令跑完全部（(\d+) 步"),
         ],
     ))
 

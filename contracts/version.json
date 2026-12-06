@@ -1,0 +1,19 @@
+{
+  "contract_version": "0.2.0",
+  "stage": "P1-3",
+  "python_source": "backend/app",
+  "ts_source": "runtime-ts/src",
+  "files": [
+    "tool.schema.json",
+    "event.schema.json",
+    "session-entry.schema.json",
+    "tools.json",
+    "skills.json",
+    "golden-cases.json"
+  ],
+  "changes": {
+    "0.1.0": "固定 Python 侧既有字段（tool / event / session-entry）。",
+    "0.2.0": "新增 tools.json / skills.json 导出物（TS 侧唯一真源）；session-entry 增加 content_hash / causality_id（P1-1）；新增 golden-cases.json 双轨剧本。"
+  },
+  "notes": "TS 侧 loadContracts() 要求版本严格相等；导出物由 backend/scripts/export_contracts.py 生成，--check 检测漂移。"
+}

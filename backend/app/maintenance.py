@@ -22,8 +22,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.config import get_settings  # noqa: E402
 from app.domain.db import Database  # noqa: E402
-from app.domain.migrations import apply as apply_migrations  # noqa: E402
-from app.domain.migrations import current_version  # noqa: E402
+from app.domain.migrations import apply as apply_migrations
+from app.domain.migrations import apply_mysql as apply_migrations_mysql
+from app.domain.migrations import (
+    current_version,  # noqa: E402
+    current_version_mysql,  # noqa: E402
+)
 from app.domain.tasks import TaskStore  # noqa: E402
 from app.trace.store import TraceStore  # noqa: E402
 
@@ -34,16 +38,19 @@ async def _reconcile(settings) -> dict:
         backend=settings.db_backend, dsn=settings.mysql_dsn,
     )
     db.init()
-    applied = apply_migrations(settings.sqlite_path)
+    if db.dialect == "mysql":
+        applied = apply_migrations_mysql(db)
+    else:
+        applied = apply_migrations(settings.sqlite_path)
     tasks = TaskStore(db)
-    traces = TraceStore(settings.sqlite_path)
+    traces = TraceStore(db)
     traces.init()
     interrupted = tasks.reconcile_interrupted()
     attempts = tasks.reconcile_tool_attempts()
     stale = await traces.reconcile_stale(include_traces=True)
     return {
         "migrations_applied": applied,
-        "schema_version": current_version(settings.sqlite_path),
+        "schema_version": current_version_mysql(db) if db.dialect == "mysql" else current_version(settings.sqlite_path),
         "turns_interrupted": interrupted,
         "tool_attempts_unknown": attempts["count"],
         **stale,
@@ -57,7 +64,10 @@ def _status(settings) -> dict:
     )
     # status 也可能在全新库上被调用（发版前先看一眼），所以同样先保证 schema 存在
     db.init()
-    apply_migrations(settings.sqlite_path)
+    if db.dialect == "mysql":
+        apply_migrations_mysql(db)
+    else:
+        apply_migrations(settings.sqlite_path)
     rows = db._rows(  # noqa: SLF001
         "SELECT status, COUNT(*) AS n FROM task_runs GROUP BY status"
     )
@@ -65,7 +75,7 @@ def _status(settings) -> dict:
         "SELECT COUNT(*) AS n FROM tool_executions WHERE status='running'"
     )
     return {
-        "schema_version": current_version(settings.sqlite_path),
+        "schema_version": current_version_mysql(db) if db.dialect == "mysql" else current_version(settings.sqlite_path),
         "turns_by_status": {r["status"]: r["n"] for r in rows},
         "tool_attempts_running": dangling[0]["n"] if dangling else 0,
     }

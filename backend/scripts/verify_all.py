@@ -28,6 +28,9 @@ ROOT = Path(__file__).resolve().parents[2]
 
 STEPS: list[tuple[str, list[str]]] = [
     ("lint  静态检查", [sys.executable, "-m", "ruff", "check", "backend"]),
+    # 契约单一真源：contracts/ 是 Python 导出的产物，TS 侧只读它。
+    # --check 只比对「导出物 vs 现在的代码」，不写盘；漂移说明有人改了工具没重新导出。
+    ("contracts 契约导出", [sys.executable, "backend/scripts/export_contracts.py", "--check"]),
     ("test  单元/集成", [sys.executable, "-m", "pytest"]),
     ("memory 会话与记忆实证", [sys.executable, "backend/scripts/memory_evidence.py"]),
     ("eval  行为评测门禁", [sys.executable, "backend/scripts/run_eval.py"]),
@@ -45,6 +48,13 @@ STEPS: list[tuple[str, list[str]]] = [
                              "--json", "backend/evals/sync_stress.json"]),
     ("smoke 端到端冒烟", [sys.executable, "backend/scripts/smoke_scenarios.py", "--serve"]),
     ("chaos 崩溃注入", [sys.executable, "backend/scripts/chaos_resume.py"]),
+    # 双轨对拍：起两个服务实例 + 两份同种子库，Python 轨与 TS/Pi 轨跑同一份 15 步剧本。
+    # 依赖 Node 22（原生 type stripping）与 runtime-ts/node_modules，没装 Node 就显式失败而不是跳过。
+    ("twin  双轨一致性对拍", [sys.executable, "backend/scripts/twin_parity.py"]),
+    # 声明账本：文档/简历里的每个数字必须能从结果文件里读出来。放在数据类步骤之后，
+    # 因为它读的就是上面几步刚写出的 json。默认不把「过期」当失败（会变成随机红），
+    # 只把它列出来催人重跑；要卡死在发布前用 `--strict`。
+    ("claims 声明账本核对", [sys.executable, "backend/scripts/verify_claims.py"]),
     # 最后一步查文档：所有「文档里的数字」必须与代码/用例/脚本的真实数字一致。
     # 放在最后是因为前面的步骤会改变真实数字（用例数、组数），先查等于白查。
     ("docs  文档一致性", [sys.executable, "backend/scripts/verify_docs.py"]),
@@ -54,7 +64,7 @@ STEPS: list[tuple[str, list[str]]] = [
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--fast", action="store_true", help="只跑 lint + test")
-    parser.add_argument("--skip", nargs="*", default=[], help="跳过指定环节：memory / eval / evidence / retrieval / token / sync / smoke / chaos / docs")
+    parser.add_argument("--skip", nargs="*", default=[], help="跳过指定环节：contracts / memory / eval / evidence / retrieval / token / sync / smoke / chaos / twin / claims / docs")
     args = parser.parse_args()
 
     steps = STEPS[:2] if args.fast else STEPS

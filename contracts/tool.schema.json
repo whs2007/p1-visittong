@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://visittong.local/contracts/tool.schema.json",
+  "title": "VisittongToolSpec",
+  "type": "object",
+  "required": ["name", "label", "description", "parameters", "risk", "scope", "roles", "skill", "enabled"],
+  "additionalProperties": false,
+  "properties": {
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+    "label": { "type": "string", "minLength": 1 },
+    "description": { "type": "string", "minLength": 1 },
+    "parameters": {
+      "type": "object",
+      "required": ["type", "properties"],
+      "properties": {
+        "type": { "const": "object" },
+        "properties": { "type": "object" },
+        "required": { "type": "array", "items": { "type": "string" } },
+        "additionalProperties": { "type": "boolean" }
+      }
+    },
+    "risk": { "enum": ["low", "medium", "high"] },
+    "scope": { "enum": ["read", "write"] },
+    "roles": { "type": "array", "items": { "enum": ["sales", "manager", "admin"] }, "minItems": 1 },
+    "skill": { "type": ["string", "null"] },
+    "enabled": { "type": "boolean" },
+    "slot_filling": { "type": "boolean", "default": false },
+    "card": { "type": ["string", "null"] },
+    "execution_contract": {
+      "description": "ExecutionContract.describe() 的扁平结构；每次调用必须随上下文传递",
+      "type": "object",
+      "required": ["turn_id", "step", "call_id", "agent", "capability_fingerprint", "active_skill", "tool", "user_id", "role", "issued_at"],
+      "properties": {
+        "turn_id": { "type": "string" },
+        "step": { "type": "integer", "minimum": 0 },
+        "call_id": { "type": "string" },
+        "agent": { "type": "string" },
+        "capability_fingerprint": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "active_skill": { "type": "string" },
+        "tool": { "type": "string" },
+        "user_id": { "type": "string" },
+        "role": { "type": "string" },
+        "issued_at": { "type": "string", "format": "date-time" }
+      }
+    }
+  }
+}

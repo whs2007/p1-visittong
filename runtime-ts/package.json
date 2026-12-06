@@ -1,0 +1,21 @@
+{
+  "name": "runtime-ts",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "info": "node --experimental-strip-types src/cli.ts",
+    "parity": "node --experimental-strip-types src/parity.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@earendil-works/pi-agent-core": "^1.8.0",
+    "@earendil-works/pi-coding-agent": "^1.8.0",
+    "@mariozechner/pi-agent-core": "^0.73.1"
+  },
+  "type": "module",
+  "private": true
+}

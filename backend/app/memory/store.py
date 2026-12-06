@@ -40,7 +40,7 @@ class MemoryStore:
     ) -> dict[str, Any]:
         memory_id = new_id("m")
         created = now_iso()
-        with self.db._conn() as conn:  # noqa: SLF001
+        with self.db.conn() as conn:  # noqa: SLF001
             conn.execute(
                 "INSERT INTO memories (memory_id,scope,owner_id,kind,content,tags,confidence,status,"
                 "source_session_id,source_entry_id,created_by,created_at) "
@@ -60,7 +60,7 @@ class MemoryStore:
 
     def revoke(self, memory_id: str, *, actor: str) -> bool:
         """撤销而不是删除：历史留痕，召回立即失效。"""
-        with self.db._conn() as conn:  # noqa: SLF001
+        with self.db.conn() as conn:  # noqa: SLF001
             cursor = conn.execute(
                 "UPDATE memories SET status='revoked', revoked_at=?, revoked_by=? "
                 "WHERE memory_id=? AND status='active'",

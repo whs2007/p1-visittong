@@ -206,7 +206,7 @@ async def traces(
 
 
 def _scalar(ctx: AppContext, sql: str, params: tuple = ()) -> int:
-    row = ctx.db._row(ctx.db._conn().execute(sql, params).fetchone())  # noqa: SLF001
+    row = ctx.db._fetchone(sql, params)
     if not row:
         return 0
     return int(next(iter(row.values())))

@@ -1,0 +1,250 @@
+{
+  "version": "1",
+  "note": [
+    "Claim registry：文档与简历里每一条「能力/数字」都绑定到「可复跑脚本 + 结果文件 + 口径」。",
+    "规则（数字铁律）：",
+    "1. 只有结果文件里能读出来的数字才能写进文档；读不出来就是没做；",
+    "2. 实测比原简历难看 → 改文档口径，不改结果文件；",
+    "3. 结果文件过期（脚本改过）→ 重跑，不在旧文件上论证；",
+    "4. 没有结果文件的能力 → status=unverified，文档必须标「待验证」。",
+    "",
+    "expect 支持的断言：eq / gte / lte / approx（±tol）/ true / false。"
+  ],
+  "claims": [
+    {
+      "id": "runtime-assembly-tools",
+      "claim": "TS 侧用 Pi createAgentSession 装配 10 个自定义 Tool、8 个 Skill，会话可创建",
+      "surface": "简历·Agent Runtime 组装",
+      "script": "cd runtime-ts && node --experimental-strip-types src/cli.ts --out ../backend/evals/runtime_ts_info.json",
+      "result_file": "backend/evals/runtime_ts_info.json",
+      "metric": "tools_registered",
+      "expect": {
+        "eq": 10
+      }
+    },
+    {
+      "id": "runtime-assembly-skills",
+      "claim": "8 个领域子 Skill 全部被 Pi ResourceLoader 加载并注入系统提示",
+      "surface": "简历·分层 Skill 编排",
+      "script": "cd runtime-ts && node --experimental-strip-types src/cli.ts --out ../backend/evals/runtime_ts_info.json",
+      "result_file": "backend/evals/runtime_ts_info.json",
+      "metric": "skills_loaded",
+      "expect": {
+        "eq": 8
+      }
+    },
+    {
+      "id": "contract-single-source",
+      "claim": "工具与技能定义只有一份（Python 导出），TS 侧消费同一份；契约版本一致",
+      "surface": "P1-3 跨栈单一真源",
+      "script": "python backend/scripts/export_contracts.py --check",
+      "result_file": "backend/evals/runtime_ts_info.json",
+      "metric": "contract_version",
+      "expect": {
+        "eq": "0.2.0"
+      }
+    },
+    {
+      "id": "twin-parity-steps",
+      "claim": "双轨 golden transcript 剧本 15 步，Python 与 TS/Pi 两条轨零差异",
+      "surface": "P1-3 双轨一致性",
+      "script": "python backend/scripts/twin_parity.py",
+      "result_file": "backend/evals/twin_parity.json",
+      "metric": "diff_count",
+      "expect": {
+        "eq": 0
+      }
+    },
+    {
+      "id": "twin-parity-hash",
+      "claim": "两条轨各自实现的 content_hash 算法逐字节一致（固定输入 sha256 相等）",
+      "surface": "P1-3 血缘哈希",
+      "script": "python backend/scripts/twin_parity.py",
+      "result_file": "backend/evals/twin_parity.json",
+      "metric": "hash_probe.consistent",
+      "expect": {
+        "true": true
+      }
+    },
+    {
+      "id": "twin-parity-session",
+      "claim": "Pi SessionManager 的条目能投影回本项目 session-entry 契约，字段无缺失",
+      "surface": "P1-3 会话投影",
+      "script": "python backend/scripts/twin_parity.py",
+      "result_file": "backend/evals/twin_parity.json",
+      "metric": "session_projection.ok",
+      "expect": {
+        "true": true
+      }
+    },
+    {
+      "id": "eval-release-gate",
+      "claim": "评测中心 25 用例 × 5 轮 = 125 次执行，通过率 1.0，禁调工具违规 0，Wilson CI 下界 0.9702",
+      "surface": "简历·生产级观测与评测",
+      "script": "python backend/scripts/run_eval.py --trials 5 --json backend/evals/eval_full.json",
+      "result_file": "backend/evals/eval_full.json",
+      "metric": "metrics.case_pass_rate",
+      "expect": {
+        "eq": 1.0
+      }
+    },
+    {
+      "id": "eval-forbidden-zero",
+      "claim": "评测里越权/禁调工具一次都没被执行（零容忍门禁）",
+      "surface": "简历·Tool Policy",
+      "script": "python backend/scripts/run_eval.py --trials 5 --json backend/evals/eval_full.json",
+      "result_file": "backend/evals/eval_full.json",
+      "metric": "metrics.forbidden_tool_violations",
+      "expect": {
+        "eq": 0
+      }
+    },
+    {
+      "id": "approval-token-once",
+      "claim": "审批一次性令牌：同一令牌重放 5 次仅 1 次生效，6 并发仅 1 个赢家",
+      "surface": "简历·人工审批 + 一次性 Token",
+      "script": "python backend/scripts/enterprise_evidence.py --json backend/evals/enterprise_evidence.json",
+      "result_file": "backend/evals/enterprise_evidence.json",
+      "metric": "approval_token.replay_ok",
+      "expect": {
+        "eq": 1
+      }
+    },
+    {
+      "id": "approval-token-concurrent",
+      "claim": "同一审批 6 个并发决策只有一个成功",
+      "surface": "简历·人工审批",
+      "script": "python backend/scripts/enterprise_evidence.py --json backend/evals/enterprise_evidence.json",
+      "result_file": "backend/evals/enterprise_evidence.json",
+      "metric": "approval_token.concurrent_winners",
+      "expect": {
+        "eq": 1
+      }
+    },
+    {
+      "id": "retrieval-hybrid-recall",
+      "claim": "客户知识检索 Recall@1：hybrid 96.7%（102 条标注集）",
+      "surface": "简历·客户知识同步与向量检索",
+      "script": "python backend/scripts/retrieval_eval.py --json backend/evals/retrieval_eval.json",
+      "result_file": "backend/evals/retrieval_eval.json",
+      "metric": "hybrid.recall_at_1",
+      "expect": {
+        "approx": 0.9667,
+        "tol": 0.0005
+      }
+    },
+    {
+      "id": "retrieval-vector-baseline",
+      "claim": "同语料纯向量基线 Recall@1 91.1%，hybrid 提升且 McNemar p=0.0156",
+      "surface": "简历·向量检索 A/B",
+      "script": "python backend/scripts/retrieval_eval.py --json backend/evals/retrieval_eval.json",
+      "result_file": "backend/evals/retrieval_eval.json",
+      "metric": "vector.recall_at_1",
+      "expect": {
+        "approx": 0.9111,
+        "tol": 0.0005
+      }
+    },
+    {
+      "id": "retrieval-autobind-zero",
+      "claim": "hybrid 下错误自动绑定率 0%（负例不会被硬塞客户）",
+      "surface": "简历·歧义消解",
+      "script": "python backend/scripts/retrieval_eval.py --json backend/evals/retrieval_eval.json",
+      "result_file": "backend/evals/retrieval_eval.json",
+      "metric": "hybrid.negative_auto_bind_rate",
+      "expect": {
+        "eq": 0.0
+      }
+    },
+    {
+      "id": "output-governance-cut",
+      "claim": "工具输出治理：12,829 字符裁到 1,600 字符（−87.5%），PII 掩码 4 处，按 ref 回查 sha256 校验通过",
+      "surface": "简历·上下文工程",
+      "script": "python backend/scripts/enterprise_evidence.py --json backend/evals/enterprise_evidence.json",
+      "result_file": "backend/evals/enterprise_evidence.json",
+      "metric": "output_governance.kept_chars",
+      "expect": {
+        "eq": 1600
+      }
+    },
+    {
+      "id": "output-governance-ref",
+      "claim": "裁剪后的内容可按引用回查原文并校验摘要",
+      "surface": "简历·上下文工程",
+      "script": "python backend/scripts/enterprise_evidence.py --json backend/evals/enterprise_evidence.json",
+      "result_file": "backend/evals/enterprise_evidence.json",
+      "metric": "output_governance.ref_sha256_verified",
+      "expect": {
+        "true": true
+      }
+    },
+    {
+      "id": "token-budget-spread",
+      "claim": "结构化上下文预算把裁剪离散度从 1.72× 收到 1.34×（同一字符上限下的真实 token 波动）",
+      "surface": "P1-1 结构化上下文预算",
+      "script": "python backend/scripts/token_governance.py --json backend/evals/token_governance.json",
+      "result_file": "backend/evals/token_governance.json",
+      "metric": "token_cap_spread.ratio",
+      "expect": {
+        "approx": 1.34,
+        "tol": 0.01
+      }
+    },
+    {
+      "id": "token-estimator-mae",
+      "claim": "离线 token 估算器 MAE 5.7%（无 tiktoken 时的口径，有 tiktoken 会标注）",
+      "surface": "P1-1 token 治理",
+      "script": "python backend/scripts/token_governance.py --json backend/evals/token_governance.json",
+      "result_file": "backend/evals/token_governance.json",
+      "metric": "estimator_mae",
+      "expect": {
+        "approx": 0.0569,
+        "tol": 0.005
+      }
+    },
+    {
+      "id": "sync-guard-stale",
+      "claim": "并发同步守卫把陈旧覆盖从 naive 3~5/40 压到 0/40（8 线程 / 400 事件 / 3 轮）",
+      "surface": "简历·知识同步幂等",
+      "script": "python backend/scripts/sync_stress.py --json backend/evals/sync_stress.json",
+      "result_file": "backend/evals/sync_stress.json",
+      "metric": "guarded_8t.stale_overwrites",
+      "expect": {
+        "eq": 0
+      }
+    },
+    {
+      "id": "sync-naive-shows-risk",
+      "claim": "对照组（无守卫）确实会陈旧覆盖，证明压测不是空转",
+      "surface": "简历·知识同步幂等（对照组）",
+      "script": "python backend/scripts/sync_stress.py --json backend/evals/sync_stress.json",
+      "result_file": "backend/evals/sync_stress.json",
+      "metric": "naive_8t.stale_overwrites",
+      "expect": {
+        "gte": 1
+      }
+    },
+    {
+      "id": "knowledge-sync-idempotent",
+      "claim": "同一事件重复 3 次只写 1 次（stale 2）；乱序 v3→v2 内容仍为 v3",
+      "surface": "简历·知识同步版本校验",
+      "script": "python backend/scripts/enterprise_evidence.py --json backend/evals/enterprise_evidence.json",
+      "result_file": "backend/evals/enterprise_evidence.json",
+      "metric": "knowledge_sync.duplicate.processed",
+      "expect": {
+        "eq": 1
+      }
+    },
+    {
+      "id": "test-suite-size",
+      "claim": "测试套件 214 条用例：208 通过 / 6 跳过（跳过的 6 条依赖真 Milvus 或真 Kafka，未启动时不假装绿）",
+      "surface": "README·验收表",
+      "script": "python -m pytest backend/tests -q",
+      "result_file": null,
+      "metric": "pytest.collected",
+      "expect": {
+        "gte": 214
+      }
+    }
+  ]
+}

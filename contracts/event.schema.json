@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://visittong.local/contracts/event.schema.json",
+  "title": "VisittongEventEnvelope",
+  "type": "object",
+  "required": ["event", "data"],
+  "additionalProperties": false,
+  "properties": {
+    "event": {
+      "type": "string",
+      "description": "事件名；Python 侧由 ev() 生成，TS 侧由 AgentSession.subscribe() 适配"
+    },
+    "data": {
+      "type": "object",
+      "description": "事件载荷；必须可 JSON 序列化，不得放 Python/JS 专有对象"
+    },
+    "turn_id": { "type": "string", "description": "可选：关联到某一次 Turn" },
+    "trace_id": { "type": "string", "description": "可选：关联到 Trace" },
+    "ts": { "type": "string", "format": "date-time", "description": "可选：ISO 8601 时间" }
+  }
+}
