@@ -26,10 +26,6 @@
 | 工程化 | `verify_all.py` / `make verify` 共 **14** 步（lint + contracts + test + memory + eval + evidence + retrieval + token + sync + smoke + chaos + twin + claims + docs）、双轨对拍（Python vs TS/Pi 15 步 0 差异）、Dockerfile（非 root + healthcheck）、docker-compose（app + redis）、GitHub Actions（逐步对应）、依赖哈希锁定 |
 | 技术栈 | Python 3.11+ / FastAPI / SQLite（可选 MySQL、Redis）/ Vue3 / SSE / pytest / ruff |
 
-> [!IMPORTANT]
-> 本项目是**个人同构最小实现（原理复现），非公司代码**，不含任何公司内部资产；取材于 2026.04–08 的 Agent 应用开发经历（原技术栈为 Pi Agent SDK / TypeScript，此处用 Python 复现）。
-> 公开仓库只收录源码、项目文档与架构图；`.env`、`data/*.db`、测试临时产物、个人素材均已排除。
-
 ---
 
 ## 1. 解决什么问题
@@ -329,7 +325,6 @@ python scripts/smoke_scenarios.py                # 端到端 7 组（服务需�
 - **长期记忆是本项目的扩展，不是 Pi 的能力**：Pi 的记忆就是 `AGENTS.md` + 会话树；可撤销记忆库、召回、投毒门禁都是为了补上「谁写进来的、怎么撤回」这两问。文档里始终分开写，不混成「Pi 原生」。
 - **投毒门禁是启发式**：挡的是明显的元指令、伪造角色行、特殊 token 与超长内容，挡不住措辞隐蔽的偏好污染。真生产需要人工审核队列，本项目没有做。
 - **记忆写入目前只有显式接口**（`POST /api/memories`），没有「从对话里自动抽取偏好」：自动抽取要么靠模型（不可归因、会写入幻觉），要么靠规则（召回率低），我选择先不做而不是做个半成品。
-- 本项目只做「同构最小实现 / 原理复现」，不声称重写公司系统；数据 mock，但流程、表结构与治理口径对齐真实系统。
 
 ## 9. 本系列项目
 
@@ -340,7 +335,3 @@ python scripts/smoke_scenarios.py                # 端到端 7 组（服务需�
 | **p1-visittong**（本仓库） | 业务侧 Agent Runtime：会话 / Skill / 审批 / Trace | Web 工作台 + 后台观测 |
 | [p2-ai-native-platform](https://github.com/whs2007/p2-ai-native-platform) | 研发侧流程工程化：阶段 / 门控 / 产物 / Hooks | CLI + 本地 Web 控制台 |
 | [p3-agentops](https://github.com/whs2007/p3-agentops) | 通用 Agent 管控原型（P1 后端由其演化） | Web 控制台 |
-
----
-
-代码与文档仅用于学习、演示与技术交流，不含任何公司内部资产。
