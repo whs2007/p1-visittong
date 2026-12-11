@@ -33,10 +33,14 @@ STEPS: list[tuple[str, list[str]]] = [
     ("contracts 契约导出", [sys.executable, "backend/scripts/export_contracts.py", "--check"]),
     ("test  单元/集成", [sys.executable, "-m", "pytest"]),
     ("memory 会话与记忆实证", [sys.executable, "backend/scripts/memory_evidence.py"]),
-    ("eval  行为评测门禁", [sys.executable, "backend/scripts/run_eval.py"]),
+    # --trials 5 + --json：账本读的是 eval_full.json，门禁必须自己刷新它。
+    # 只跑不带参数的版本会让「门禁绿」和「账本证据是上周的」同时成立。
+    ("eval  行为评测门禁", [sys.executable, "backend/scripts/run_eval.py", "--trials", "5",
+                            "--json", "backend/evals/eval_full.json"]),
     # 数据核对：把「能力清单」逐条量一遍。不是又一个测试，而是防止
     # 文档里的百分比与代码实际行为悄悄脱钩（改了阈值却没人更新文档）。
-    ("evidence 企业级数据核对", [sys.executable, "backend/scripts/enterprise_evidence.py", "--fast"]),
+    ("evidence 企业级数据核对", [sys.executable, "backend/scripts/enterprise_evidence.py",
+                                 "--fast", "--json", "backend/evals/enterprise_evidence.json"]),
     # 检索 A/B：vector（旧）与 hybrid（新）跑同一批标注查询，hybrid 变差就红
     ("retrieval 检索质量 A/B", [sys.executable, "backend/scripts/retrieval_eval.py",
                                 "--json", "backend/evals/retrieval_eval.json"]),
@@ -47,14 +51,25 @@ STEPS: list[tuple[str, list[str]]] = [
     ("sync   同步并发压测", [sys.executable, "backend/scripts/sync_stress.py",
                              "--json", "backend/evals/sync_stress.json"]),
     ("smoke 端到端冒烟", [sys.executable, "backend/scripts/smoke_scenarios.py", "--serve"]),
+    # 业务结果基线入闸：把「业务闭环 20/20」从手工跑变成每次发布都重跑。
+    # 之前它不在 14 步里，却有 14 条账本声明读它的 JSON——门禁绿而证据可能是旧的。
+    ("business 业务结果基线", [sys.executable, "backend/scripts/business_baseline.py"]),
+    # 容量：报告 P50/P95/P99 与拐点，门禁只卡「错误率=0、样本数够」——
+    # 延迟阈值在同机上会随机漂，卡它等于给自己装一个迟早被关掉的红灯。
+    ("capacity 容量探针", [sys.executable, "backend/scripts/capacity_probe.py",
+                          "--json", "backend/evals/capacity.json"]),
     ("chaos 崩溃注入", [sys.executable, "backend/scripts/chaos_resume.py"]),
+    # 依赖故障：断 Redis 降级、STRICT_DEGRADE fail-closed、DB 故障 health 不谎报
+    ("chaosdeps 依赖故障演练", [sys.executable, "backend/scripts/chaos_dependencies.py",
+                                "--json", "backend/evals/chaos_dependencies.json"]),
     # 双轨对拍：起两个服务实例 + 两份同种子库，Python 轨与 TS/Pi 轨跑同一份 15 步剧本。
     # 依赖 Node 22（原生 type stripping）与 runtime-ts/node_modules，没装 Node 就显式失败而不是跳过。
     ("twin  双轨一致性对拍", [sys.executable, "backend/scripts/twin_parity.py"]),
     # 声明账本：文档里的每个数字必须能从结果文件里读出来。放在数据类步骤之后，
-    # 因为它读的就是上面几步刚写出的 json。默认不把「过期」当失败（会变成随机红），
-    # 只把它列出来催人重跑；要卡死在发布前用 `--strict`。
-    ("claims 声明账本核对", [sys.executable, "backend/scripts/verify_claims.py"]),
+    # 因为它读的就是上面几步刚写出的 json。
+    # v0.15 起强制 --strict：上面每一步都已改成当次刷新自己的结果文件，
+    # 「过期」不再是可原谅的噪音，而是「证据没跟上代码」的红灯。
+    ("claims 声明账本核对", [sys.executable, "backend/scripts/verify_claims.py", "--strict"]),
     # 最后一步查文档：所有「文档里的数字」必须与代码/用例/脚本的真实数字一致。
     # 放在最后是因为前面的步骤会改变真实数字（用例数、组数），先查等于白查。
     ("docs  文档一致性", [sys.executable, "backend/scripts/verify_docs.py"]),

@@ -26,7 +26,8 @@
         "checkout"
       ],
       "registered_tools": [
-        "checkout"
+        "checkout",
+        "record_sop_step"
       ],
       "card": "checkout_result",
       "status": "PROD"

@@ -101,6 +101,24 @@ class Settings(BaseSettings):
     asr_language: str = "zh"
     asr_command: str = ""
     audio_dir: str = str(DATA_DIR / "audio")
+    # 录音合规：告知话术与留存期。consent_script 会被原样写入同意记录，
+    # 换话术要升版本号，否则事后无法证明"当时告知了什么"。
+    audio_consent_script: str = (
+        "本次沟通将被录音用于生成拜访纪要与后续跟进，您可拒绝或随时要求删除。"
+    )
+    audio_consent_version: str = "v1"
+    audio_retention_hours: int = 24
+    # 完成转写后默认删原始音频，只留逐字稿与纪要（逐字稿仍受 retention 约束）
+    audio_cleanup_on_complete: bool = True
+    # 分片上传的资源上限：memory 后端原先没有 TTL、没有大小上限，放弃的上传
+    # 会一直留在进程内存里（Redis 后端有 expire，memory 没有）。
+    audio_max_chunk_bytes: int = 8 * 1024 * 1024      # 单片 8MB
+    audio_max_upload_bytes: int = 64 * 1024 * 1024    # 单次录音 64MB
+    audio_max_chunks: int = 512
+    audio_upload_ttl_s: int = 3600                    # 1 小时未完成即回收
+    # 拜访有效性阈值：可配置，未与真实企业指标对齐（docs/16 N2）
+    visit_sop_steps: str = "checkin,minutes,log,todo_confirm,checkout"
+    min_visit_minutes: int = 5
     # ---------- 知识检索（生产 Milvus；本地降级向量索引）----------
     knowledge_backend: str = "local"   # local | milvus
     # vector = v0.8 的 n-gram 余弦；hybrid = IDF 覆盖度 + BM25 融合（默认）

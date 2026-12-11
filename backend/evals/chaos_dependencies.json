@@ -1,0 +1,25 @@
+{
+  "scenarios": {
+    "redis_down": {
+      "health_status": "ok",
+      "redis_backend": "memory",
+      "redis_reason_present": true,
+      "login_ok": true,
+      "plans_readable": true,
+      "session_creatable": true,
+      "note": "redis 断连 → 内存锁降级，功能可用但多实例语义不成立"
+    },
+    "strict_degrade": {
+      "refused_start": true,
+      "error": "STRICT_DEGRADE=1 且存在 critical 降级，拒绝启动：redis:会话状态与锁只在单进程内有效：多实例部署时会话可能串台、锁互斥不成立",
+      "note": "fail-closed：关键降级不允许在严苛模式下静默启动"
+    },
+    "db_down": {
+      "health_status": "degraded",
+      "health_db": "sqlite",
+      "note": "原始库文件 C:\\Users\\whs\\Desktop\\storymaker\\projects\\p1-visittong\\backend\\data\\_chaos_deps\\f58e32581ded4227a439af1ae1a889c6\\db-down\\chaos.db 存在；这里注入的是不可达路径， health 必须降级"
+    }
+  },
+  "all_ok": true,
+  "note": "依赖故障注入实测；Redis 用不可达端口，DB 用不可达路径，不碰真实实例"
+}

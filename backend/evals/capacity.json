@@ -1,0 +1,92 @@
+{
+  "levels": [
+    1,
+    4,
+    8
+  ],
+  "requests_per_level": 60,
+  "rows": [
+    {
+      "concurrency": 1,
+      "path": "/api/health",
+      "requests": 60,
+      "ok": 60,
+      "error_rate": 0.0,
+      "errors": [],
+      "p50_ms": 44.05,
+      "p95_ms": 53.98,
+      "p99_ms": 63.32,
+      "mean_ms": 40.21,
+      "rps": 24.9
+    },
+    {
+      "concurrency": 4,
+      "path": "/api/health",
+      "requests": 60,
+      "ok": 60,
+      "error_rate": 0.0,
+      "errors": [],
+      "p50_ms": 43.08,
+      "p95_ms": 72.77,
+      "p99_ms": 77.84,
+      "mean_ms": 46.59,
+      "rps": 21.5
+    },
+    {
+      "concurrency": 8,
+      "path": "/api/health",
+      "requests": 60,
+      "ok": 60,
+      "error_rate": 0.0,
+      "errors": [],
+      "p50_ms": 59.61,
+      "p95_ms": 84.51,
+      "p99_ms": 88.87,
+      "mean_ms": 60.94,
+      "rps": 16.4
+    },
+    {
+      "concurrency": 1,
+      "path": "/api/business/stats?days=1",
+      "requests": 60,
+      "ok": 60,
+      "error_rate": 0.0,
+      "errors": [],
+      "p50_ms": 61.63,
+      "p95_ms": 71.98,
+      "p99_ms": 115.77,
+      "mean_ms": 59.73,
+      "rps": 16.7
+    },
+    {
+      "concurrency": 4,
+      "path": "/api/business/stats?days=1",
+      "requests": 60,
+      "ok": 60,
+      "error_rate": 0.0,
+      "errors": [],
+      "p50_ms": 84.03,
+      "p95_ms": 102.59,
+      "p99_ms": 108.22,
+      "mean_ms": 83.03,
+      "rps": 12.0
+    },
+    {
+      "concurrency": 8,
+      "path": "/api/business/stats?days=1",
+      "requests": 60,
+      "ok": 60,
+      "error_rate": 0.0,
+      "errors": [],
+      "p50_ms": 164.63,
+      "p95_ms": 220.88,
+      "p99_ms": 254.24,
+      "mean_ms": 165.47,
+      "rps": 6.0
+    }
+  ],
+  "p95_inflection_concurrency": 8,
+  "stats_p95_ms_at_8": 220.88,
+  "all_ok": true,
+  "note": "单机 SQLite + mock LLM + uvicorn 的容量基线，不是生产容量承诺。延迟只报告不设阈值（同机抖动会影响 P95）；门禁只卡错误率与样本数。"
+}

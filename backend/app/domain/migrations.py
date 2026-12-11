@@ -214,10 +214,135 @@ def _migrate_0003_outputs_nonce_and_sync(conn: sqlite3.Connection) -> None:
     _add_column(conn, "traces", "cost_usd", "REAL DEFAULT 0")
 
 
+_0004 = """
+-- 录音同意闸门：告知了什么、谁同意的、什么时候撤回的，都要能举证。
+-- consent_script 冗余一份落库：话术模板以后会改，历史同意必须锚定当时的版本。
+CREATE TABLE IF NOT EXISTS audio_consents (
+  upload_id      TEXT PRIMARY KEY,
+  user_id        TEXT NOT NULL,
+  script_version TEXT NOT NULL,
+  script_text    TEXT NOT NULL,
+  granted        INTEGER NOT NULL DEFAULT 0,
+  granted_at     TEXT,
+  revoked_at     TEXT,
+  created_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_consent_user ON audio_consents(user_id, created_at DESC);
+
+-- 拜访有效性：签退时算一次，之后不随日志修改而变（快照语义）。
+CREATE TABLE IF NOT EXISTS visit_effectiveness (
+  plan_id       TEXT PRIMARY KEY,
+  user_id       TEXT NOT NULL,
+  effective     INTEGER NOT NULL,
+  duration_min  INTEGER NOT NULL DEFAULT 0,
+  sop_done      INTEGER NOT NULL DEFAULT 0,
+  sop_total     INTEGER NOT NULL DEFAULT 0,
+  has_log       INTEGER NOT NULL DEFAULT 0,
+  missing_json  TEXT NOT NULL DEFAULT '[]',
+  created_at    TEXT NOT NULL
+);
+
+-- SOP 步骤进度：每一步独立落，重复记录算同一条（ON CONFLICT 幂等）。
+CREATE TABLE IF NOT EXISTS sop_progress (
+  plan_id     TEXT NOT NULL,
+  step        TEXT NOT NULL,
+  user_id     TEXT NOT NULL,
+  evidence    TEXT,
+  created_at  TEXT NOT NULL,
+  PRIMARY KEY (plan_id, step)
+);
+"""
+
+
+def _migrate_0004_compliance_and_effectiveness(conn: sqlite3.Connection) -> None:
+    """v0.10：录音同意闸门 + 拜访有效性 + SOP 步骤进度。
+
+    三件事同属「行业默认有、项目整块缺」的补强（docs/16 的 P0/P2），
+    一起迁移、一起验证。采用 CREATE TABLE IF NOT EXISTS，重复执行安全。
+    """
+    _exec_script(conn, _0004)
+
+
+_0005 = """
+-- 纪要版本：草稿与核准版都留档。原实现"核准"只是把内存里的 status 改掉，
+-- 没有落库，也就没有"当时核准的是哪一版"可举证（docs/18 审计发现）。
+CREATE TABLE IF NOT EXISTS audio_minutes (
+  upload_id    TEXT NOT NULL,
+  version      INTEGER NOT NULL,
+  status       TEXT NOT NULL,              -- draft | confirmed
+  plan_id      TEXT,
+  payload_json TEXT NOT NULL,              -- 完整纪要（含人工修正后的字段）
+  created_by   TEXT,
+  created_at   TEXT NOT NULL,
+  PRIMARY KEY (upload_id, version)
+);
+CREATE INDEX IF NOT EXISTS idx_minutes_plan ON audio_minutes(plan_id, status);
+
+-- 治理台账的按目标回放需要 (target_type,target_id) 的复合索引：
+-- 只有 created_at 索引时，按 target 查会退化成全表扫。
+CREATE INDEX IF NOT EXISTS idx_gov_target ON governance_events(target_type, target_id, id DESC);
+"""
+
+
+def _migrate_0005_minutes_versions(conn: sqlite3.Connection) -> None:
+    """v0.11：纪要版本化 + 待办来源/完成时间 + 治理台账目标索引。"""
+    _exec_script(conn, _0005)
+    # 待办来源（minutes / manual / followup）与完成时间：核销率要靠 completed_at
+    # 算，光有 status 只能算"当前状态"，算不出周期内的核销量。
+    _add_column(conn, "todos", "source", "TEXT DEFAULT 'manual'")
+    _add_column(conn, "todos", "completed_at", "TEXT")
+
+
+_0006 = """
+-- 主数据生命周期：客户与门店要能"停用"，不能只能新建。
+-- 停用而不是删除：历史计划/签到/纪要都外键指向它，物理删除会让历史断链，
+-- 报表也会少一块（"这个客户这个月几次拜访"变成 0）。
+CREATE INDEX IF NOT EXISTS idx_stores_customer ON stores(customer_id);
+"""
+
+
+def _migrate_0006_master_data_lifecycle(conn: sqlite3.Connection) -> None:
+    """v0.13：客户/门店的编辑与停用。
+
+    停用是软删（status='disabled'），不是物理删除。原因写在 _0006 注释里：
+    历史单据引用主数据，删掉主数据等于删掉历史。所有读取默认过滤停用项，
+    但导出/审计仍能看到（它们是历史的一部分）。
+    """
+    _exec_script(conn, _0006)
+    _add_column(conn, "customers", "status", "TEXT NOT NULL DEFAULT 'active'")
+    _add_column(conn, "customers", "disabled_at", "TEXT")
+    _add_column(conn, "stores", "status", "TEXT NOT NULL DEFAULT 'active'")
+    _add_column(conn, "stores", "disabled_at", "TEXT")
+
+
+_0007 = """
+-- 通知投递队列：按状态扫描，避免每次都为"还没发的"全表扫。
+CREATE INDEX IF NOT EXISTS idx_outbox_status ON outbox(status, id);
+"""
+
+
+def _migrate_0007_notification_delivery(conn: sqlite3.Connection) -> None:
+    """v0.15：outbox 从"写进去就算发"变成有状态的投递队列。
+
+    原来 status 默认 'sent'，没有任何字段能回答"送到了没有、试了几次、失败原因"。
+    这类表最容易变成自我安慰：报表上有 200 条通知，实际一条都没发出去。
+    新增 attempts / delivered_at / last_error，state 由外部 worker 回调更新；
+    存量记录的 'sent' 保持不动（那是历史语义，不能追溯篡改）。
+    """
+    _exec_script(conn, _0007)
+    _add_column(conn, "outbox", "attempts", "INTEGER NOT NULL DEFAULT 0")
+    _add_column(conn, "outbox", "delivered_at", "TEXT")
+    _add_column(conn, "outbox", "last_error", "TEXT")
+
+
 MIGRATIONS: list[tuple[int, str, str]] = [
     (1, "governance_and_durability", _migrate_0001_governance_and_durability),
     (2, "memories", _migrate_0002_memories),
     (3, "outputs_nonce_and_sync", _migrate_0003_outputs_nonce_and_sync),
+    (4, "compliance_and_effectiveness", _migrate_0004_compliance_and_effectiveness),
+    (5, "minutes_versions_and_todo_completion", _migrate_0005_minutes_versions),
+    (6, "master_data_lifecycle", _migrate_0006_master_data_lifecycle),
+    (7, "notification_delivery", _migrate_0007_notification_delivery),
 ]
 
 
@@ -291,9 +416,26 @@ _MYSQL_ADD_COLUMNS: dict[int, list[tuple[str, str, str]]] = {
         ("knowledge_docs", "deleted_at", "VARCHAR(32)"),
         ("traces", "cost_usd", "FLOAT DEFAULT 0"),
     ],
+    5: [
+        ("todos", "source", "VARCHAR(32) DEFAULT 'manual'"),
+        ("todos", "completed_at", "VARCHAR(32)"),
+    ],
+    6: [
+        ("customers", "status", "VARCHAR(32) NOT NULL DEFAULT 'active'"),
+        ("customers", "disabled_at", "VARCHAR(32)"),
+        ("stores", "status", "VARCHAR(32) NOT NULL DEFAULT 'active'"),
+        ("stores", "disabled_at", "VARCHAR(32)"),
+    ],
+    7: [
+        ("outbox", "attempts", "INT NOT NULL DEFAULT 0"),
+        ("outbox", "delivered_at", "VARCHAR(32)"),
+        ("outbox", "last_error", "VARCHAR(255)"),
+    ],
 }
 
-_MYSQL_SCRIPTS: dict[int, str] = {1: _0001, 2: "", 3: _0003}
+_MYSQL_SCRIPTS: dict[int, str] = {
+    1: _0001, 2: "", 3: _0003, 4: _0004, 5: _0005, 6: _0006, 7: _0007,
+}
 
 
 def _mysql_has_column(db, table: str, column: str) -> bool:

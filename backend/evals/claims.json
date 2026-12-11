@@ -13,13 +13,13 @@
   "claims": [
     {
       "id": "runtime-assembly-tools",
-      "claim": "TS 侧用 Pi createAgentSession 装配 10 个自定义 Tool、8 个 Skill，会话可创建",
+      "claim": "TS 侧用 Pi createAgentSession 装配 11 个自定义 Tool、8 个 Skill，会话可创建",
       "surface": "能力·Agent Runtime 组装",
       "script": "cd runtime-ts && node --experimental-strip-types src/cli.ts --out ../backend/evals/runtime_ts_info.json",
       "result_file": "backend/evals/runtime_ts_info.json",
       "metric": "tools_registered",
       "expect": {
-        "eq": 10
+        "eq": 11
       }
     },
     {
@@ -237,13 +237,222 @@
     },
     {
       "id": "test-suite-size",
-      "claim": "测试套件 214 条用例：208 通过 / 6 跳过（跳过的 6 条依赖真 Milvus 或真 Kafka，未启动时不假装绿）",
+      "claim": "测试套件 296 条用例：290 通过 / 6 跳过（跳过的 6 条依赖真 Milvus 或真 Kafka，未启动时不假装绿）",
       "surface": "README·验收表",
       "script": "python -m pytest --collect-only -q   # 结果记录到 backend/evals/suite_size.json",
       "result_file": "backend/evals/suite_size.json",
       "metric": "collected",
       "expect": {
-        "gte": 214
+        "gte": 296
+      }
+    },
+    {
+      "id": "business-full-chain-20",
+      "claim": "本地 mock 后端跑 20 次完整业务链（建计划→签到→同意→上传→转写→核准→待办→日志→签退→提醒→核销），全链成功 20/20",
+      "surface": "能力·业务结果基线",
+      "script": "python backend/scripts/business_baseline.py",
+      "result_file": "backend/evals/business_baseline.json",
+      "metric": "full_chain_success",
+      "expect": {
+        "eq": 20
+      }
+    },
+    {
+      "id": "business-todo-generation",
+      "claim": "20 次全链中纪要核准后均生成非空待办（准确率的最小代理，非真实业务准确率）",
+      "surface": "能力·业务结果基线",
+      "script": "python backend/scripts/business_baseline.py",
+      "result_file": "backend/evals/business_baseline.json",
+      "metric": "todo_generation_accuracy_proxy",
+      "expect": {
+        "eq": 1.0
+      }
+    },
+    {
+      "id": "business-dispatch-idempotent",
+      "claim": "20 次全链提醒分发端点均 200（只证明端点可用，不证明真实触达）",
+      "surface": "能力·业务结果基线",
+      "script": "python backend/scripts/business_baseline.py",
+      "result_file": "backend/evals/business_baseline.json",
+      "metric": "dispatch_endpoint_ok_rate",
+      "expect": {
+        "eq": 1.0
+      }
+    },
+    {
+      "id": "business-todo-completion",
+      "claim": "20 次全链中生成的待办均能通过核销端点关闭（闭环可走通，非真实销售核销率）",
+      "surface": "能力·业务结果基线",
+      "script": "python backend/scripts/business_baseline.py",
+      "result_file": "backend/evals/business_baseline.json",
+      "metric": "todo_completion_rate",
+      "expect": {
+        "eq": 1.0
+      }
+    },
+    {
+      "id": "business-visit-effective",
+      "claim": "20 次全链按事件派生 SOP（签到/纪要/日志/待办）后签退，有效性判定一致率 100%",
+      "surface": "能力·业务结果基线",
+      "script": "python backend/scripts/business_baseline.py",
+      "result_file": "backend/evals/business_baseline.json",
+      "metric": "visit_effective_rate",
+      "expect": {
+        "eq": 1.0
+      }
+    },
+    {
+      "id": "business-stats-readmodel",
+      "claim": "业务看板能读到 20 次基线拜访（计划数含 3 条种子，故 >= 20；证明写入的数据被读模型正确聚合）",
+      "surface": "能力·业务结果基线",
+      "script": "python backend/scripts/business_baseline.py",
+      "result_file": "backend/evals/business_baseline.json",
+      "metric": "stats_plans_total",
+      "expect": {
+        "gte": 20
+      }
+    },
+    {
+      "id": "business-export-csv",
+      "claim": "拜访导出 CSV 能导出基线写下的记录（含种子，>= 20 行；只证明导出链路可用，不证明报表口径符合某企业规范）",
+      "surface": "能力·业务结果基线",
+      "script": "python backend/scripts/business_baseline.py",
+      "result_file": "backend/evals/business_baseline.json",
+      "metric": "export_rows",
+      "expect": {
+        "gte": 20
+      }
+    },
+    {
+      "id": "business-master-data-guard",
+      "claim": "停用客户后新建计划被拒（409），由基线内的真实请求验证，不是只看接口返回",
+      "surface": "能力·业务结果基线",
+      "script": "python backend/scripts/business_baseline.py",
+      "result_file": "backend/evals/business_baseline.json",
+      "metric": "disabled_guard_ok",
+      "expect": {
+        "eq": 1
+      }
+    },
+    {
+      "id": "business-team-breakdown",
+      "claim": "主管看板的分人排行之和等于团队总量（口径一致，不是两套算法）",
+      "surface": "能力·业务结果基线",
+      "script": "python backend/scripts/business_baseline.py",
+      "result_file": "backend/evals/business_baseline.json",
+      "metric": "team_breakdown_ok",
+      "expect": {
+        "eq": 1
+      }
+    },
+    {
+      "id": "business-owner-transfer",
+      "claim": "客户归属转移：未完成计划随客户迁移（2 条）、历史计划保留原负责人，由基线真实请求验证",
+      "surface": "能力·业务结果基线",
+      "script": "python backend/scripts/business_baseline.py",
+      "result_file": "backend/evals/business_baseline.json",
+      "metric": "transfer_ok",
+      "expect": {
+        "eq": 1
+      }
+    },
+    {
+      "id": "business-csv-import",
+      "claim": "客户 CSV 批量导入部分成功：新增 1 行、同名跳过 1 行，由基线真实上传验证（不是只看接口 200）",
+      "surface": "能力·业务结果基线",
+      "script": "python backend/scripts/business_baseline.py",
+      "result_file": "backend/evals/business_baseline.json",
+      "metric": "import_ok",
+      "expect": {
+        "eq": 1
+      }
+    },
+    {
+      "id": "business-region-breakdown",
+      "claim": "主管看板的区域下钻行之和等于团队总量（与分人下钻同一条口径原则）",
+      "surface": "能力·业务结果基线",
+      "script": "python backend/scripts/business_baseline.py",
+      "result_file": "backend/evals/business_baseline.json",
+      "metric": "region_breakdown_ok",
+      "expect": {
+        "eq": 1
+      }
+    },
+    {
+      "id": "business-minutes-diff",
+      "claim": "纪要字段级 diff 能报出草稿(v1)→核准版(v2)的具体改动（基线内至少 1 处）",
+      "surface": "能力·业务结果基线",
+      "script": "python backend/scripts/business_baseline.py",
+      "result_file": "backend/evals/business_baseline.json",
+      "metric": "minutes_diff_ok",
+      "expect": {
+        "eq": 1
+      }
+    },
+    {
+      "id": "business-notification-pending",
+      "claim": "提醒扫描后通知队列里确有 pending 记录（4 条种子待办），证明扫描不是「端点 200 但什么都没扫到」",
+      "surface": "能力·业务结果基线",
+      "script": "python backend/scripts/business_baseline.py",
+      "result_file": "backend/evals/business_baseline.json",
+      "metric": "notification_pending_ok",
+      "expect": {
+        "eq": 1
+      }
+    },
+    {
+      "id": "business-baseline-in-gate",
+      "claim": "业务结果基线每次发布都重跑（20 次全链），不再靠上周的 JSON 冒充证据",
+      "surface": "能力·发布门禁",
+      "script": "python backend/scripts/business_baseline.py",
+      "result_file": "backend/evals/business_baseline.json",
+      "metric": "full_chain_success",
+      "expect": {
+        "eq": 20
+      }
+    },
+    {
+      "id": "capacity-zero-errors",
+      "claim": "容量探针在 1/4/8 并发 × 2 端点上零错误（延迟只报告不设阈值，避免同机抖动造成随机红灯）",
+      "surface": "能力·容量基线",
+      "script": "python backend/scripts/capacity_probe.py --json backend/evals/capacity.json",
+      "result_file": "backend/evals/capacity.json",
+      "metric": "all_ok",
+      "expect": {
+        "eq": true
+      }
+    },
+    {
+      "id": "capacity-p95-stats",
+      "claim": "看板端点 8 并发 P95 有实测数字（容量问题可以回答，不再只有免责声明）",
+      "surface": "能力·容量基线",
+      "script": "python backend/scripts/capacity_probe.py --json backend/evals/capacity.json",
+      "result_file": "backend/evals/capacity.json",
+      "metric": "stats_p95_ms_at_8",
+      "expect": {
+        "gte": 1
+      }
+    },
+    {
+      "id": "chaos-deps-all-ok",
+      "claim": "依赖故障演练三场景全过：断 Redis 降级可用、STRICT_DEGRADE 拒绝启动、DB 故障 health 报 degraded",
+      "surface": "能力·依赖故障演练",
+      "script": "python backend/scripts/chaos_dependencies.py --json backend/evals/chaos_dependencies.json",
+      "result_file": "backend/evals/chaos_dependencies.json",
+      "metric": "all_ok",
+      "expect": {
+        "eq": true
+      }
+    },
+    {
+      "id": "chaos-deps-strict-failclosed",
+      "claim": "STRICT_DEGRADE=1 且有 critical 降级时拒绝启动（fail-closed，不静默带病上线）",
+      "surface": "能力·依赖故障演练",
+      "script": "python backend/scripts/chaos_dependencies.py --json backend/evals/chaos_dependencies.json",
+      "result_file": "backend/evals/chaos_dependencies.json",
+      "metric": "scenarios.strict_degrade.refused_start",
+      "expect": {
+        "eq": true
       }
     }
   ]

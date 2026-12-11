@@ -194,7 +194,7 @@ def test_manifest_reports_same_counts_as_exported_contract(tmp_path):
     ctx, _, _ = _ctx(tmp_path)
     data = asyncio.run(routes_runtime.manifest(ctx))
     assert data["contract_version"] == routes_runtime.CONTRACT_VERSION
-    assert data["counts"] == {"tools": 10, "skills": 8}
+    assert data["counts"] == {"tools": 11, "skills": 8}  # v0.10 新增 record_sop_step
 
     root = Path(__file__).resolve().parents[2]
     exported = json.loads((root / "contracts" / "tools.json").read_text(encoding="utf-8"))

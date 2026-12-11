@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-06T19:06:54+0800",
+  "generated_at": "2026-12-11T22:30:06+0800",
   "golden_version": "0.2.0",
   "contract_version": "0.2.0",
   "steps": 15,
@@ -24,28 +24,28 @@
     "missing_fields": [],
     "sample": [
       {
-        "entry_id": "03f874b7",
-        "parent_id": "66acf835",
+        "entry_id": "cd2d35da",
+        "parent_id": "a99a6094",
         "role": "tool",
         "entry_type": "visittong.tool_result",
-        "content_hash": "9dedac3545c977c86bdbc9a52a97b57724445e0b5d1c3d3d1997cf46ef096a9d",
+        "content_hash": "d4ddc826b34990aa78df5aa9ee5c2eb2b6f5134619a39eda6894c80a0c8c45e4",
         "has_causality_id": true
       },
       {
-        "entry_id": "af3513f3",
-        "parent_id": "03f874b7",
+        "entry_id": "a983129b",
+        "parent_id": "cd2d35da",
         "role": "tool",
         "entry_type": "visittong.tool_result",
-        "content_hash": "9d945771832818f22095b8e64ca319cc264b995de2c428645e1ebe8051c9cfdb",
+        "content_hash": "563b918c854d750d045d9e8076748f6e30e0ff16ad925bbca55a81bf94587807",
         "has_causality_id": true
       }
     ]
   },
   "tracks": {
     "python": {
-      "session_id": "s_20261206_190648_caed",
+      "session_id": "s_20261211_222946_edbd",
       "variables": {
-        "plan": "p_128ea91efe60",
+        "plan": "p_4a157a599765",
         "customer": "字节跳动"
       },
       "statuses": [
@@ -67,11 +67,11 @@
       ]
     },
     "ts_pi": {
-      "session_id": "s_20261206_190651_5780",
+      "session_id": "s_20261211_223003_6080",
       "skills_loaded": 8,
-      "tools_registered": 10,
+      "tools_registered": 11,
       "variables": {
-        "plan": "p_66bc6b39207b",
+        "plan": "p_a29df04f2109",
         "customer": "字节跳动"
       },
       "statuses": [
@@ -93,5 +93,5 @@
       ]
     }
   },
-  "workdir": "C:\\Users\\whs\\Desktop\\storymaker\\projects\\p1-visittong\\backend\\data\\_parity\\20261206-190641"
+  "workdir": "C:\\Users\\whs\\Desktop\\storymaker\\projects\\p1-visittong\\backend\\data\\_parity\\20261211-222939"
 }

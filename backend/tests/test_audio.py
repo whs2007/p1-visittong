@@ -65,6 +65,8 @@ def test_minutes_structure() -> None:
 
 def test_audio_chunk_aggregation_and_complete(client, manager_client) -> None:
     base = "/api/audio/up_test"
+    # 新契约：上传前须先告知并取得同意（docs/16 N6）
+    assert client.post(f"{base}/consent", json={"granted": True}).status_code == 200
     first = client.post(
         f"{base}/chunk", data={"seq": "1"},
         files={"file": ("b.bin", b"second-part", "application/octet-stream")},
@@ -89,6 +91,7 @@ def test_audio_chunk_aggregation_and_complete(client, manager_client) -> None:
 
 
 def test_complete_without_chunks_is_404(client) -> None:
+    assert client.post("/api/audio/missing/consent", json={"granted": True}).status_code == 200
     assert client.post("/api/audio/missing/complete").status_code == 404
 
 

@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.config import Settings
+from app.domain import geofence
 from app.policy.rules import match_dangerous, validate_args
 from app.skills.registry import ToolRegistry
 
@@ -105,19 +106,31 @@ class PolicyEngine:
                 return Decision("deny", tool.risk, error, "invalid_args")
 
         if name == "checkin":
-            distance = int(args.get("distance_m") or 0)
-            if distance > self.settings.distance_approval_m:
-                return Decision(
-                    "deny", "high",
-                    f"距离门店 {distance} 米，超过 {self.settings.distance_approval_m} 米，无法签到",
-                    "geo_too_far",
+            # 这里只判客户端自报的距离：策略层拿不到「本次要签哪张计划」（缺省计划
+            # 由工具按会话上下文解析），因此不能假装算服务端距离。
+            # 真正的权威判定在 checkin 工具里，用的是同一套 geofence.band——
+            # 工具对 500~2000 米区间要求人工审批通过才落库，避免两套阈值漂移。
+            declared = geofence.resolve(None, args)
+            if declared.distance_m is not None:
+                level = geofence.band(
+                    declared.distance_m,
+                    ok_m=self.settings.distance_ok_m,
+                    approval_m=self.settings.distance_approval_m,
                 )
-            if distance > self.settings.distance_ok_m:
-                return Decision(
-                    "approval", "high",
-                    f"距离门店 {distance} 米，超出 {self.settings.distance_ok_m} 米，需要主管确认",
-                    "geo_out_of_range",
-                )
+                if level == "deny":
+                    return Decision(
+                        "deny", "high",
+                        f"距离门店 {declared.distance_m} 米，超过 "
+                        f"{self.settings.distance_approval_m} 米，无法签到",
+                        "geo_too_far",
+                    )
+                if level == "approval":
+                    return Decision(
+                        "approval", "high",
+                        f"距离门店 {declared.distance_m} 米，超出 "
+                        f"{self.settings.distance_ok_m} 米，需要主管确认",
+                        "geo_out_of_range",
+                    )
 
         hit = match_dangerous(args)
         if hit:

@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.adapters import asr, crm, notify
+from app.domain import geofence
 from app.domain.fsm import FSM
 from app.skills.registry import ToolContext, ToolResult, registry
 from app.utils import now_iso
@@ -381,12 +382,14 @@ async def cancel_visit_plan(args: dict[str, Any], ctx: ToolContext) -> ToolResul
 # --------------------------------------------------------------------------- #
 @registry.tool(
     name="checkin", label="到店签到", risk="medium", scope="write", skill="checkin", card="checkin_result",
-    description="到店签到：传入门店距离 distance_m（米）。500 米内直接成功，500~2000 米需审批，超过 2000 米拒绝。",
+    description="到店签到：优先按门店坐标与设备坐标在服务端算距离。500 米内直接成功，500~2000 米需主管审批，超过 2000 米拒绝；没有定位时要求补充，不用默认坐标。",
     parameters={
         "type": "object",
         "properties": {
             "plan_id": {"type": "string", "description": "计划 ID，缺省取最近的待拜访计划"},
-            "distance_m": {"type": "integer", "description": "当前位置到门店的距离（米）"},
+            "lng": {"type": "number", "description": "设备经度（WGS84/GCJ02 均可，与门店同源即可）"},
+            "lat": {"type": "number", "description": "设备纬度"},
+            "distance_m": {"type": "integer", "description": "设备无法提供坐标时自报的距离（米），会在审计里标为 client"},
         },
         "required": [],
     },
@@ -407,6 +410,9 @@ async def checkin(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
             plan = plans[0] if plans else None
     if plan is None:
         return ToolResult("need_input", "今天没有待拜访的计划，先创建一个？", {"missing": ["plan_id"], "question": "今天没有待拜访的计划"})
+    # 对象级归属：计划是别人的就不能用这个入口签到（主管走人工接口）。
+    if plan.get("owner_id") and plan["owner_id"] != ctx.user_id:
+        return ToolResult("error", "这张计划不属于当前用户，不能签到。", {"plan_id": plan["plan_id"]})
     if plan["status"] != "planned":
         return ToolResult("error", f"计划当前状态是 {plan['status']}，不能签到。", {})
 
@@ -414,16 +420,61 @@ async def checkin(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
     allowed = fsm.can(plan["plan_id"], "checkin")
     if not allowed.ok:
         return ToolResult("error", f"计划当前状态是 {plan['status']}，不能签到。", {})
-    distance = int(args.get("distance_m") or 320)
+
+    # 距离判定单一真源（docs/18 审计修正）：
+    # 旧实现用 `args.get("lng") or 116.316` 兜底坐标，等于把没传定位的人都
+    # 放在同一个点上再标成 server——那是伪造校验。现在没有定位就明说没有，
+    # 让调用方补坐标或走自报距离（标 client）。
+    store = ctx.db.get_store(plan["store_id"]) if plan.get("store_id") else None
+    reading = geofence.resolve(store, args)
+    if reading.distance_m is None:
+        return ToolResult(
+            "need_input",
+            "没有拿到定位：请提供当前位置（lng/lat），或说明距门店多远。"
+            "系统不会用默认坐标代替真实定位。",
+            {"missing": ["lng", "lat"], "question": "请授权定位或告知距门店距离"},
+        )
+    distance = reading.distance_m
+    distance_source = reading.source
+    level = geofence.band(
+        distance,
+        ok_m=ctx.settings.distance_ok_m,
+        approval_m=ctx.settings.distance_approval_m,
+    )
+    if level == "deny":
+        return ToolResult(
+            "error",
+            f"距离门店 {distance} 米，超过 {ctx.settings.distance_approval_m} 米，不能签到。"
+            f"（来源：{distance_source}）",
+            {"distance_m": distance, "distance_source": distance_source},
+        )
+    if level == "approval" and not getattr(ctx, "approved", False):
+        # 服务端算出的距离落在审批带，但本次调用没有人工审批记录：
+        # 不静默接受，也不假装通过，返回可继续的语义让人去走审批。
+        governance = getattr(ctx, "governance", None)
+        if governance is not None:
+            governance.record(
+                action="checkin.out_of_range", actor=ctx.user_id,
+                target_type="plan", target_id=plan["plan_id"],
+                after={"distance_m": distance, "distance_source": distance_source},
+                reason="超出直接签到范围，等待主管确认", trace_id=ctx.trace_id,
+            )
+        return ToolResult(
+            "need_input",
+            f"距离门店 {distance} 米，超出 {ctx.settings.distance_ok_m} 米直接签到范围，"
+            "需要主管确认后才能签到。",
+            {"missing": ["approval"], "question": "需要主管确认这次到店",
+             "distance_m": distance, "distance_source": distance_source},
+        )
     record = ctx.db.create_checkin(
         plan_id=plan["plan_id"], user_id=ctx.user_id,
-        lng=116.316, lat=39.983, distance_m=distance, status="ok",
+        lng=reading.lng, lat=reading.lat, distance_m=distance, status="ok",
     )
     fsm.plan(plan["plan_id"], "checkin", actor=ctx.user_id, trace_id=ctx.trace_id)
     await ctx.remember(last_plan_id=plan["plan_id"])
     card = {
         "card_name": "checkin_result",
-        "data": {"plan_id": plan["plan_id"], "customer": plan["customer_name"], "distance_m": distance, "checked_at": record["checked_at"] if record else now_iso()},
+        "data": {"plan_id": plan["plan_id"], "customer": plan["customer_name"], "distance_m": distance, "distance_source": distance_source, "checked_at": record["checked_at"] if record else now_iso()},
         "actions": [
             {"action_id": "checkout", "label": "签退", "skill_name": "checkout"},
             {"action_id": "log", "label": "写日志", "skill_name": "visit_log"},
@@ -431,7 +482,12 @@ async def checkin(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
     }
     return _remember(
         ctx,
-        ToolResult("ok", f"签到成功：{plan['customer_name']}，距离门店 {distance} 米。", {"card": card}),
+        ToolResult(
+            "ok",
+            f"签到成功：{plan['customer_name']}，距离门店 {distance} 米"
+            f"（距离来源：{distance_source}）。",
+            {"card": card, "distance_m": distance, "distance_source": distance_source},
+        ),
         plan["plan_id"],
     )
 
@@ -461,21 +517,85 @@ async def checkout(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
             plan = plans[0] if plans else None
     if plan is None:
         return ToolResult("need_input", "今天没有已签到的计划，先签到再签退。", {"missing": ["plan_id"], "question": "今天没有已签到的计划"})
+    if plan.get("owner_id") and plan["owner_id"] != ctx.user_id:
+        return ToolResult("error", "这张计划不属于当前用户，不能签退。", {"plan_id": plan["plan_id"]})
     result = FSM(ctx.db).plan(plan["plan_id"], "checkout", actor=ctx.user_id, trace_id=ctx.trace_id)
     if not result.ok:
         return ToolResult("error", f"计划当前状态是 {plan['status']}，不能签退。", {})
+
+    # 拜访有效性：签退时算一次快照（docs/16 N2/N3）
+    # 三个维度：停留时长、SOP 步骤完成度、是否有日志。缺任一给提示但不硬拦——
+    # 拦住一次真实拜访比漏记一次假拜访代价更高（人工豁免通道保留）。
+    #
+    # 审计修正（docs/18）：SOP 完成度原先只认 record_sop_step 手工记录，
+    # 而默认 SOP 里的 checkin / minutes / todo_confirm 从来没人记 —— 一次
+    # 完整拜访也会被判"无效"。现在改为「事件派生 + 手工记录」取并集：
+    # 签到记录、日志、已核准纪要、已生成待办本身就是证据，不需要再手动打勾。
+    steps = [s.strip() for s in ctx.settings.visit_sop_steps.split(",") if s.strip()]
+    done_steps = {r["step"] for r in ctx.db.list_sop_progress(plan["plan_id"])}
+    checkins = ctx.db.list_checkins(plan["plan_id"])
+    has_log = ctx.db.has_visit_log(plan["plan_id"])
+    derived = {
+        "checkin": bool(checkins),
+        "log": has_log,
+        "minutes": ctx.db.has_confirmed_minutes(plan["plan_id"]),
+        "todo_confirm": ctx.db.has_plan_todo(plan["plan_id"]),
+    }
+    duration_min = 0
+    if checkins:
+        try:
+            from datetime import datetime
+
+            delta = datetime.now() - datetime.fromisoformat(checkins[0]["checked_at"])
+            duration_min = max(0, int(delta.total_seconds() // 60))
+        except (ValueError, TypeError):
+            duration_min = 0
+    missing: list[str] = []
+    if duration_min < ctx.settings.min_visit_minutes:
+        missing.append(f"停留不足 {ctx.settings.min_visit_minutes} 分钟")
+    detail: list[dict[str, Any]] = []
+    for step in steps:
+        if step == "checkout":
+            # 当前这一步就是签退，不参与"未完成"判定
+            detail.append({"step": step, "done": True, "source": "current"})
+            continue
+        done = step in done_steps or derived.get(step, False)
+        source = "manual" if step in done_steps else ("derived" if derived.get(step) else "")
+        detail.append({"step": step, "done": done, "source": source})
+        if not done:
+            missing.append(f"未完成步骤：{step}")
+    effective = not missing
+    eff = ctx.db.save_effectiveness(
+        plan_id=plan["plan_id"], user_id=ctx.user_id,
+        effective=effective, duration_min=duration_min,
+        sop_done=sum(1 for d in detail if d["done"]), sop_total=len(detail),
+        has_log=has_log, missing=missing,
+    )
+    governance = getattr(ctx, "governance", None)
+    if governance is not None:
+        governance.record(
+            action="visit.effectiveness", actor=ctx.user_id,
+            target_type="plan", target_id=plan["plan_id"],
+            after={"effective": effective, "duration_min": duration_min,
+                   "missing": missing, "sop_detail": detail}, trace_id=ctx.trace_id,
+        )
+
     await ctx.remember(last_plan_id=plan["plan_id"])
+    tail = "拜访有效。" if effective else "拜访记为无效：" + "、".join(missing) + "。"
     card = {
         "card_name": "checkout_result",
         "data": {
             "plan_id": plan["plan_id"], "customer": plan["customer_name"],
             "status": "checked_out", "checked_out_at": now_iso(),
+            "effective": effective, "duration_min": duration_min,
+            "missing": missing, "sop_done": eff["sop_done"], "sop_total": eff["sop_total"],
+            "sop_detail": detail,
         },
         "actions": [{"action_id": "log", "label": "写日志", "skill_name": "visit_log"}],
     }
     return _remember(
         ctx,
-        ToolResult("ok", f"签退成功：{plan['customer_name']}，记得补拜访日志。", {"card": card}),
+        ToolResult("ok", f"签退成功：{plan['customer_name']}，{tail}", {"card": card}),
         plan["plan_id"],
     )
 
@@ -571,3 +691,49 @@ async def transcribe_audio(args: dict[str, Any], ctx: ToolContext) -> ToolResult
 async def send_notification(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
     notify.notify(ctx.db, "sms", args["target"], args["message"])
     return ToolResult("ok", f"已给 {args['target']} 发送通知。", {})
+
+@registry.tool(
+    name="record_sop_step", label="记录拜访步骤", risk="low", scope="write", skill="checkout",
+    description="记录拜访 SOP 步骤完成（幂等：同一步骤重复记录只算一次）。",
+    parameters={
+        "type": "object",
+        "properties": {
+            "plan_id": {"type": "string", "description": "计划 ID"},
+            "step": {"type": "string", "description": "步骤名，如 minutes / todo_confirm"},
+            "evidence": {"type": "string", "description": "可选：步骤凭据（如纪要 upload_id）"},
+        },
+        "required": ["plan_id", "step"],
+    },
+)
+async def record_sop_step(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
+    plan = ctx.db.get_plan(args["plan_id"])
+    if plan is None:
+        return ToolResult("error", "找不到该计划。", {})
+    if plan.get("owner_id") and plan["owner_id"] != ctx.user_id:
+        return ToolResult("error", "这张计划不属于当前用户，不能记录步骤。", {})
+    step = str(args["step"]).strip()
+    # 只接受当前 SOP 配置里的步骤：否则谁都能写任意字符串，进度表变成垃圾桶，
+    # 统计口径也就没法解释（审计修正项）。
+    allowed = [s.strip() for s in ctx.settings.visit_sop_steps.split(",") if s.strip()]
+    if step not in allowed:
+        return ToolResult(
+            "error", f"未知的拜访步骤：{step}（可记录：{'、'.join(allowed)}）",
+            {"allowed_steps": allowed},
+        )
+    ctx.db.record_sop_step(
+        plan_id=args["plan_id"], step=step, user_id=ctx.user_id,
+        evidence=args.get("evidence"),
+    )
+    governance = getattr(ctx, "governance", None)
+    if governance is not None:
+        governance.record(
+            action="visit.sop_step", actor=ctx.user_id,
+            target_type="plan", target_id=plan["plan_id"],
+            after={"step": step, "evidence": args.get("evidence")},
+            trace_id=ctx.trace_id,
+        )
+    done = {r["step"] for r in ctx.db.list_sop_progress(args["plan_id"])}
+    return ToolResult(
+        "ok", f"已记录步骤：{step}（当前完成 {len(done)} 步）。",
+        {"plan_id": args["plan_id"], "step": step, "done_steps": sorted(done)},
+    )

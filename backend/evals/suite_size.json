@@ -1,9 +1,9 @@
 {
-  "collected": 214,
-  "passed": 208,
+  "collected": 296,
+  "passed": 290,
   "skipped": 6,
   "skipped_reason": "6 条依赖真 Milvus / 真 Kafka，未启动时不假装绿",
   "source": "python -m pytest --collect-only -q（插件计数）+ 全量 pytest",
-  "recorded_at": "2026-12-06T19:00:00+08:00",
-  "note": "用例数跨平台会漂（例如仅在某个 OS 上收集的用例），所以声明读本文件而不是实时探测——CI 的 Linux runner 与本地 Windows 收集数不一定相同，拿实时值当判据会让门禁随机红。"
+  "recorded_at": "2026-12-11T21:35:00+08:00",
+  "note": "v0.15 新增 6 条（通知投递状态机 3、归档候选 1、计划分页 1、客户分页+搜索 1），全部通过。用例数跨平台会漂，声明读本文件而非实时探测。"
 }

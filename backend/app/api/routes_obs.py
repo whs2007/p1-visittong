@@ -17,6 +17,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import PlainTextResponse
+from pydantic import BaseModel
 
 from app.api.deps import get_ctx, get_current_user
 from app.auth import can_view_trace, ensure_manager, is_manager
@@ -41,17 +42,41 @@ async def audit_log(
 @router.get("/governance/events")
 async def governance_events(
     action: str | None = None,
+    target_type: str | None = None,
+    target_id: str | None = None,
+    # agent_actions=1 时只看「Agent 改了什么」这一类：录音同意 / 纪要核准 /
+    # 待办创建与提醒，避免和业务动作台账混在一起（docs/16 N12）
+    agent_actions: int = 0,
     limit: int = 100,
+    # 游标分页：台账是 append-only 的，offset 翻页在新增记录时会重复/漏行。
+    after_id: int | None = None,
     ctx: AppContext = Depends(get_ctx),
     user: dict[str, Any] = Depends(get_current_user),
 ):
-    """治理台账：谁改了系统的行为边界（工具启停 / Agent 热更新 / 审批 / 豁免）。"""
+    """治理台账：谁改了系统的行为边界（工具启停 / Agent 热更新 / 审批 / 豁免）。
+
+    agent_actions=1 时返回 Agent 对业务对象的动作视图，每条带 before/after 与 trace_id。
+    """
     ensure_manager(user, action="查看治理台账", hint="")
     store = getattr(ctx, "governance", None)
     if store is None:
-        return {"events": [], "count": 0}
-    items = store.list_events(action=action, limit=limit)
-    return {"events": items, "count": len(items)}
+        return {"events": [], "count": 0, "next_cursor": None}
+    agent_actions_list = (
+        "audio.consent.grant", "audio.consent.reject", "audio.consent.revoke",
+        "audio.delete", "audio.transcribe", "audio.retention.cleanup",
+        "minutes.confirm", "todo.create", "todo.notify", "todo.complete", "todo.update",
+        "visit.effectiveness", "visit.sop_step", "checkin.out_of_range",
+    )
+    items = store.list_events(
+        action=action,
+        target_type=target_type,
+        target_id=target_id,
+        actions=list(agent_actions_list) if agent_actions else None,
+        limit=limit,
+        after_id=after_id,
+    )
+    next_cursor = items[-1]["id"] if len(items) == max(1, min(limit, 500)) else None
+    return {"events": items, "count": len(items), "next_cursor": next_cursor}
 
 
 @router.get("/governance/manual-overrides")
@@ -186,6 +211,93 @@ async def dashboard(
             for t in data["recent"]
         ],
     }
+
+
+@router.get("/business/stats")
+async def business_stats(
+    days: int = 1,
+    ctx: AppContext = Depends(get_ctx),
+    user: dict[str, Any] = Depends(get_current_user),
+):
+    """业务看板：计划、签到、有效性、待办、风控拦截。
+
+    与 `/api/dashboard/stats` 的分工：
+    - dashboard 回答"Agent 跑得怎么样"（调用数、耗时、失败）；
+    - business 回答"销售干得怎么样"（出去几次、几次有效、待办关了没有）。
+
+    销售只看自己，主管看全量。口径写在 `Database.business_stats` 的注释里，
+    改口径必须同时改那里的注释，避免"数字变了但没人知道为什么"。
+    """
+    owner_id = None if is_manager(user) else user["user_id"]
+    return ctx.db.business_stats(owner_id=owner_id, days=days)
+
+
+@router.get("/notifications")
+async def list_notifications(
+    status: str = "pending",
+    limit: int = 100,
+    ctx: AppContext = Depends(get_ctx),
+    user: dict[str, Any] = Depends(get_current_user),
+):
+    """待投递通知队列（运维/主管视角）。
+
+    这条端点的存在本身就是口径：written ≠ delivered。
+    outbox 里的记录默认 pending，要等外部 worker 取走并回调 ack 才算送达；
+    没有这个队列，报表上的"已通知 200 人"永远无法证伪。
+    """
+    ensure_manager(user, action="查看通知队列")
+    return {
+        "status": status,
+        "notifications": ctx.db.list_outbox(status or None, limit=limit),
+    }
+
+
+class NotifyAck(BaseModel):
+    delivered: bool = True
+    error: str = ""
+
+
+@router.post("/notifications/{outbox_id}/ack")
+async def ack_notification(
+    outbox_id: int,
+    body: NotifyAck,
+    ctx: AppContext = Depends(get_ctx),
+    user: dict[str, Any] = Depends(get_current_user),
+):
+    """外部投递结果回调：成功→sent，失败→failed（可重试，attempts 累加）。
+
+    幂等：已 sent 的记录不会被二次回调改回 failed，也不会重复累加 attempts。
+    回调方是 worker 或运维，因此记治理台账（谁把哪条标成了送达/失败）。
+    """
+    ensure_manager(user, action="回写通知投递结果")
+    result = ctx.db.ack_outbox(outbox_id, delivered=body.delivered, error=body.error)
+    if result is None:
+        raise not_found("NOTIFICATION_NOT_FOUND", f"通知不存在：{outbox_id}")
+    if result.get("changed") and getattr(ctx, "governance", None) is not None:
+        ctx.governance.record(
+            action="notification.ack",
+            actor=user["user_id"], actor_role=str(user.get("role") or ""),
+            target_type="notification", target_id=str(outbox_id),
+            after={"status": result.get("status"), "error": body.error},
+            reason="delivery callback",
+        )
+    return {"notification": result, "changed": bool(result.get("changed"))}
+
+
+@router.get("/maintenance/archive-candidates")
+async def archive_candidates(
+    days: int = 90,
+    limit: int = 100,
+    ctx: AppContext = Depends(get_ctx),
+    user: dict[str, Any] = Depends(get_current_user),
+):
+    """软删后的归档候选（只读报告，不搬数据、不删数据）。
+
+    归档是运营决策：先看见"停用 90 天的客户还挂着 37 条历史计划"，
+    再决定要不要冷存。系统自动搬移会让"上个月的报表"在某天突然变空。
+    """
+    ensure_manager(user, action="查看归档候选")
+    return ctx.db.archive_candidates(days=days, limit=limit)
 
 
 @router.get("/traces")

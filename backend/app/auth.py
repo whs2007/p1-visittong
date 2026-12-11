@@ -206,6 +206,16 @@ def is_manager(user: dict[str, Any]) -> bool:
     return user.get("role") in ("manager", "admin")
 
 
+def can_access_owner(user: dict[str, Any], owner_id: str | None) -> bool:
+    """布尔版归属判定：本人或主管。
+
+    与 `ensure_owner_or_manager` 的区别在**失败时的处理方式**：后者直接抛 403，
+    适合"整条请求只有一个对象"的场景；批量接口需要逐条判定、逐条返回原因，
+    抛异常会让整批回滚。返回布尔值，由调用方决定拒绝语义（404 / 403 / 明细）。
+    """
+    return is_manager(user) or (owner_id is not None and user["user_id"] == owner_id)
+
+
 def can_view_trace(user: dict[str, Any], owner_id: str | None) -> bool:
     """Trace 的可见性：本人或主管。
 
@@ -214,7 +224,7 @@ def can_view_trace(user: dict[str, Any], owner_id: str | None) -> bool:
     而不是 403（等于告诉对方「有这个东西但你不能看」）。所以这里只做布尔
     判定，由路由决定返回什么码。
     """
-    return is_manager(user) or (owner_id is not None and user["user_id"] == owner_id)
+    return can_access_owner(user, owner_id)
 
 
 def ensure_can_decide(user: dict[str, Any], approval: dict[str, Any]) -> None:

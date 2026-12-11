@@ -14,7 +14,7 @@
 
 | 文件 | 内容 | 生成方式 |
 |---|---|---|
-| `tools.json` | 10 个工具：name / label / description / **JSON Schema** / risk / scope / skill / card | `python backend/scripts/export_contracts.py` |
+| `tools.json` | 11 个工具：name / label / description / **JSON Schema** / risk / scope / skill / card | `python backend/scripts/export_contracts.py` |
 | `skills.json` | 8 个技能：name / label / description / **正文 prompt** / 声明式白名单 / **执行期授权集** | 同上 |
 | `golden-cases.json` | 15 步双轨对拍剧本（覆盖追问 / 冲突 / 距离拒绝 / 审批 / 跨技能） | 手写，改动后跑对拍 |
 | `version.json` | 契约版本与阶段 | 手写 |

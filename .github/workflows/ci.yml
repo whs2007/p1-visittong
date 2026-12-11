@@ -72,10 +72,10 @@ jobs:
             echo "backend/evals/baseline.json 缺失：本地跑 make eval-update 生成并提交后重试"
             exit 1
           fi
-          python backend/scripts/run_eval.py
+          python backend/scripts/run_eval.py --trials 5 --json backend/evals/eval_full.json
 
       - name: Enterprise evidence (numbers must not drift from docs)
-        run: python backend/scripts/enterprise_evidence.py --fast
+        run: python backend/scripts/enterprise_evidence.py --fast --json backend/evals/enterprise_evidence.json
 
       - name: Retrieval A/B (hybrid must not be worse than vector)
         run: python backend/scripts/retrieval_eval.py --json backend/evals/retrieval_eval.json
@@ -89,8 +89,17 @@ jobs:
       - name: End-to-end smoke
         run: python backend/scripts/smoke_scenarios.py --serve
 
+      - name: Business baseline (20 full chains, read models and guards)
+        run: python backend/scripts/business_baseline.py
+
+      - name: Capacity probe (p50/p95/p99, error rate gate)
+        run: python backend/scripts/capacity_probe.py --json backend/evals/capacity.json
+
       - name: Crash injection (exactly-once)
         run: python backend/scripts/chaos_resume.py
+
+      - name: Dependency chaos (redis down / strict degrade / db down)
+        run: python backend/scripts/chaos_dependencies.py --json backend/evals/chaos_dependencies.json
 
       - name: Install TS runtime deps
         run: npm ci --prefix runtime-ts
@@ -98,8 +107,8 @@ jobs:
       - name: Twin-track parity (Python vs TS/Pi, 15-step golden transcript)
         run: python backend/scripts/twin_parity.py
 
-      - name: Claim registry (every documented number must be readable)
-        run: python backend/scripts/verify_claims.py
+      - name: Claim registry (strict: stale evidence fails too)
+        run: python backend/scripts/verify_claims.py --strict
 
       - name: Docs consistency (numbers must match code)
         run: python backend/scripts/verify_docs.py

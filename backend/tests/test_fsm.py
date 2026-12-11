@@ -3,6 +3,7 @@
 覆盖：
 - 纯状态机：合法/非法迁移、迁移审计落库；
 - 计划生命周期：创建 → 签到 → 签退 → 写日志（checked_out → done）；
+  拜访中先写日志也合法（checked_in → checked_in），签退仍是终态；
 - 会话 FSM：一次 Turn 后 fsm_state=done，并可从 /state 查到迁移；
 - 非法操作：已签到计划不可改约。
 """

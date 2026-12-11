@@ -30,7 +30,7 @@
     {
       "name": "checkin",
       "label": "到店签到",
-      "description": "到店签到：传入门店距离 distance_m（米）。500 米内直接成功，500~2000 米需审批，超过 2000 米拒绝。",
+      "description": "到店签到：优先按门店坐标与设备坐标在服务端算距离。500 米内直接成功，500~2000 米需主管审批，超过 2000 米拒绝；没有定位时要求补充，不用默认坐标。",
       "parameters": {
         "type": "object",
         "properties": {
@@ -38,9 +38,17 @@
             "type": "string",
             "description": "计划 ID，缺省取最近的待拜访计划"
           },
+          "lng": {
+            "type": "number",
+            "description": "设备经度（WGS84/GCJ02 均可，与门店同源即可）"
+          },
+          "lat": {
+            "type": "number",
+            "description": "设备纬度"
+          },
           "distance_m": {
             "type": "integer",
-            "description": "当前位置到门店的距离（米）"
+            "description": "设备无法提供坐标时自报的距离（米），会在审计里标为 client"
           }
         },
         "required": []
@@ -179,6 +187,43 @@
       "enabled": true,
       "slot_filling": false,
       "card": "todo_list"
+    },
+    {
+      "name": "record_sop_step",
+      "label": "记录拜访步骤",
+      "description": "记录拜访 SOP 步骤完成（幂等：同一步骤重复记录只算一次）。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "plan_id": {
+            "type": "string",
+            "description": "计划 ID"
+          },
+          "step": {
+            "type": "string",
+            "description": "步骤名，如 minutes / todo_confirm"
+          },
+          "evidence": {
+            "type": "string",
+            "description": "可选：步骤凭据（如纪要 upload_id）"
+          }
+        },
+        "required": [
+          "plan_id",
+          "step"
+        ]
+      },
+      "risk": "low",
+      "scope": "write",
+      "roles": [
+        "sales",
+        "manager",
+        "admin"
+      ],
+      "skill": "checkout",
+      "enabled": true,
+      "slot_filling": false,
+      "card": null
     },
     {
       "name": "save_visit_log",

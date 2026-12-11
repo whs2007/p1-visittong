@@ -22,7 +22,10 @@ PLAN_TRANSITIONS: dict[tuple[str, str], str] = {
     ("planned", "checkin"): "checked_in",
     ("checked_in", "checkout"): "checked_out",
     ("checked_out", "log"): "done",
-    ("checked_in", "log"): "done",
+    # 拜访中写日志不再直接结束拜访（原实现 checked_in + log -> done，
+    # 导致"先写日志再签退"必然失败，而拜访 SOP 恰恰是日志在前、离店签退收尾）。
+    # 现在两种顺序都成立：日志可以先写，签退仍是终态。
+    ("checked_in", "log"): "checked_in",
     ("planned", "update"): "planned",
     ("planned", "cancel"): "cancelled",
     ("checked_in", "cancel"): "cancelled",

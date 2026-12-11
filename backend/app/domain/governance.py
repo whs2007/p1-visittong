@@ -18,10 +18,15 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 from app.domain.db import Database
 from app.utils import now_iso
+
+#: action 命名空间：`域.动作[.子动作]`，全小写。收口的原因不是洁癖——按 action
+#: 前缀做权限与看板分组时，一个随手写的 "Deny" 或 "手动豁免" 会让分组静默漏掉。
+_ACTION_RE = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+){1,3}$")
 
 
 class GovernanceStore:
@@ -46,6 +51,8 @@ class GovernanceStore:
         reason: str = "",
         trace_id: str = "",
     ) -> None:
+        if not _ACTION_RE.match(action or ""):
+            raise ValueError(f"治理动作命名不合法：{action!r}（应形如 domain.action）")
         conn = self._conn()
         try:
             conn.execute(
@@ -65,19 +72,36 @@ class GovernanceStore:
 
     def list_events(
         self, *, action: str | None = None, actor: str | None = None,
-        target_id: str | None = None, limit: int = 100,
+        target_id: str | None = None, target_type: str | None = None,
+        actions: list[str] | None = None, limit: int = 100,
+        after_id: int | None = None,
     ) -> list[dict[str, Any]]:
+        """按条件倒序查询。`after_id` 是游标分页：取比它更早（id 更小）的记录。
+
+        为什么不用 offset：台账是 append-only 的，翻页期间新增记录会让 offset
+        分页重复/漏行；按自增 id 游标翻页是稳定的。
+        """
         sql = "SELECT * FROM governance_events WHERE 1=1"
         params: list[Any] = []
         if action:
             sql += " AND action=?"
             params.append(action)
+        if actions:
+            placeholders = ",".join("?" for _ in actions)
+            sql += f" AND action IN ({placeholders})"
+            params.extend(actions)
         if actor:
             sql += " AND actor=?"
             params.append(actor)
         if target_id:
             sql += " AND target_id=?"
             params.append(target_id)
+        if target_type:
+            sql += " AND target_type=?"
+            params.append(target_type)
+        if after_id is not None:
+            sql += " AND id < ?"
+            params.append(int(after_id))
         sql += " ORDER BY id DESC LIMIT ?"
         params.append(max(1, min(limit, 500)))
         conn = self._conn()
@@ -96,6 +120,27 @@ class GovernanceStore:
                 item.pop(key, None)
             out.append(item)
         return out
+
+    def targets_with_action(self, action: str, target_ids: list[str]) -> set[str]:
+        """一次查出哪些目标已经有该动作记录。
+
+        到期提醒去重原来对每条待办各查一次台账（N+1），且 list_events 的 500 条
+        上限会让老待办"重新变成未提醒"。这里按目标集合批量查，两个问题一起消掉。
+        """
+        ids = [t for t in dict.fromkeys(target_ids) if t]
+        if not ids:
+            return set()
+        placeholders = ",".join("?" for _ in ids)
+        sql = (
+            "SELECT DISTINCT target_id FROM governance_events"
+            f" WHERE action=? AND target_id IN ({placeholders})"
+        )
+        conn = self._conn()
+        try:
+            rows = conn.execute(sql, (action, *ids)).fetchall()
+        finally:
+            conn.close()
+        return {row[0] for row in rows if row[0]}
 
     def count(self, *, action: str | None = None) -> int:
         sql = "SELECT COUNT(*) FROM governance_events"

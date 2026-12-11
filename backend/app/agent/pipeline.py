@@ -178,7 +178,9 @@ class ToolPipeline:
             latency = int((time.monotonic() - started) * 1000)
             if verdict == "approved":
                 approved = True
-                result = await self._execute(call, user_id, session_id, trace_id, contract)
+                result = await self._execute(
+                    call, user_id, session_id, trace_id, contract, approved=True
+                )
             else:
                 approved = False
                 result = ToolResult(
@@ -189,7 +191,10 @@ class ToolPipeline:
             if decision.action == "approval":
                 # 已由人工审批过（resume 接回），凭证里保留审批通过的语义
                 approved = True
-            result = await self._execute(call, user_id, session_id, trace_id, contract)
+            result = await self._execute(
+                call, user_id, session_id, trace_id, contract,
+                approved=bool(approved),
+            )
             latency = int((time.monotonic() - started) * 1000)
 
         outcome = ToolOutcome(
@@ -252,7 +257,7 @@ class ToolPipeline:
 
     async def _execute(
         self, call: ToolCall, user_id: str, session_id: str, trace_id: str,
-        contract: ExecutionContract | None = None,
+        contract: ExecutionContract | None = None, *, approved: bool = False,
     ) -> ToolResult:
         if call.spec is None:
             return ToolResult("error", f"工具不存在：{call.name}")
@@ -307,6 +312,7 @@ class ToolPipeline:
             user_id=user_id, db=self.db, tree=self.tree, state=self.state,
             knowledge=self.knowledge, idem=scope,
             contract=contract.describe() if contract else None,
+            approved=approved,
         )
         try:
             result = await asyncio.wait_for(

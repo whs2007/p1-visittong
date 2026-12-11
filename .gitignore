@@ -72,11 +72,29 @@ backend/models/
 mem_layers_*/
 pip-unpack-*/
 data-gym-cache/
+# 评测/压测脚本每次运行都会在根目录落一个随机后缀目录。
+# 不忽略的话 `git status` 会被几百个未跟踪目录淹没，真正的改动反而看不见。
+emb_test_*/
+retrieval_hybrid_*/
+retrieval_vector_*/
+semantic_probe_*/
+semantic_sweep_*/
+sync_stress_*/
+token_gov_*/
+p1_eval_*/
+p1_evidence_*/
+baseline-*/
+tmp[0-9a-z_]*/
+# 历史遗留还有 tmp + 随机字符的**无扩展名文件**（不是目录），
+# 上面的模式只匹配目录，这里补一条只作用于根目录的文件规则。
+/tmp[a-z0-9_][a-z0-9_]*
 
 # ===== 根目录 8 位随机名垃圾文件（历史遗留 400 个 "blat" 文件）=====
 # 工具脚本误在仓库根落下的无扩展名随机文件，绝不能进公开仓库。
 # 只匹配根目录、纯 8 位 [a-z0-9_] 且无扩展名，避免误伤正常源码。
 /[a-z0-9_][a-z0-9_][a-z0-9_][a-z0-9_][a-z0-9_][a-z0-9_][a-z0-9_][a-z0-9_]
+# 例外：frontend 正好也是 8 个字符，上面那条会误伤整个前端目录里的新文件。
+!/frontend/
 
 # ===== 内部重构计划（不对公开仓库发布）=====
 重构计划书.md

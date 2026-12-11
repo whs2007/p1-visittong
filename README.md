@@ -11,9 +11,9 @@
 
 | 项 | 状态 |
 |---|---|
-| 版本 | v0.10 · 2026-11-08 |
+| 版本 | v0.15 · 2026-12-11 |
 | 运行 | ✅ 可运行；Mock 模式无需 API Key，Redis / MySQL 不可用时自动降级 |
-| 测试 | `pytest` **214 条用例**（208 passed / 6 skipped——6 条依赖真 Milvus / 真 Kafka，本机显式跳过；覆盖 FSM、断点续跑与能力指纹、执行契约、幂等与崩溃对账、路由回退与会话卫生、会话分支与上下文修订、记忆分层/召回/投毒/撤销、输出脱敏/裁剪/引用化、审批一次性令牌、知识同步版本/重试/DLQ、权限治理、执行期能力边界、人工通道豁免、ASR、知识检索与混合排序、token 估算与裁剪、降级台账、SQL 方言、观测、双轨对拍与网关） |
+| 测试 | `pytest` **296 条用例**（290 passed / 6 skipped——6 条依赖真 Milvus / 真 Kafka，本机显式跳过；覆盖 FSM、断点续跑与能力指纹、执行契约、幂等与崩溃对账、路由回退与会话卫生、会话分支与上下文修订、记忆分层/召回/投毒/撤销、输出脱敏/裁剪/引用化、审批一次性令牌、知识同步版本/重试/DLQ、权限治理、执行期能力边界、人工通道豁免、ASR、知识检索与混合排序、token 估算与裁剪、降级台账、SQL 方言、观测、双轨对拍与网关） |
 | 评测门禁 | `run_eval.py --trials 5` 25 条用例 × 5 轮 = **125 次执行**，通过率 1.0、95% Wilson CI [0.9702, 1.0]；路由 1.0 / 审批覆盖 1.0 / 违规 0；1 条需真模型的用例显式跳过 |
 | 企业级数据 | `enterprise_evidence.py` **6 组**实测（输出 −87.5% 字符 / PII 4 处 / 重放 5→1 / 并发 6→1 / 同步 stale 与 DLQ / token 与成本），结果落 `evals/enterprise_evidence.json` |
 | 崩溃注入 | `chaos_resume.py` 真 `kill -9`，6/6 用例满足「副作用恰好一次」 |
@@ -23,7 +23,7 @@
 | 并发正确性 | `sync_stress.py`：8 线程 × 400 事件 × 5 轮，naive 先查后写每轮 **1~4/40** 文档被旧事件覆盖（概率性竞态，偶发某轮为 0），SQL 版本守卫 **5 轮全 0/40**（单线程两者都是 0） |
 | 文档一致性 | `verify_docs.py` 把「文档里的数字」与「代码/用例/脚本里的真实数字」对一遍，不一致即红；当前 0 处不一致 |
 | 演示 | `backend/scripts/smoke_scenarios.py` 7 组可复现场景（含双通道治理与能力快照），看板 100% 成功率 / 5 条种子 Trace |
-| 工程化 | `verify_all.py` / `make verify` 共 **14** 步（lint + contracts + test + memory + eval + evidence + retrieval + token + sync + smoke + chaos + twin + claims + docs）、双轨对拍（Python vs TS/Pi 15 步 0 差异）、Dockerfile（非 root + healthcheck）、docker-compose（app + redis）、GitHub Actions（逐步对应）、依赖哈希锁定 |
+| 工程化 | `verify_all.py` / `make verify` 共 **17** 步（lint + contracts + test + memory + eval + evidence + retrieval + token + sync + smoke + business + capacity + chaos + chaosdeps + twin + claims + docs）、双轨对拍（Python vs TS/Pi 15 步 0 差异）、Dockerfile（非 root + healthcheck）、docker-compose（app + redis）、GitHub Actions（逐步对应）、依赖哈希锁定 |
 | 技术栈 | Python 3.11+ / FastAPI / SQLite（可选 MySQL、Redis）/ Vue3 / SSE / pytest / ruff |
 
 ---
@@ -139,20 +139,20 @@ p1-visittong/
 │     ├─ policy/           工具风险、角色、危险模式、最严决策合并
 │     ├─ sessions/         会话树（entries + leaf + 分支 + context_edit + JSONL 往返）+ 分布式会话锁
 │     ├─ memory/           分层记忆（AGENTS.md 就近覆盖）、长期记忆库、召回、投毒门禁
-│     ├─ skills/           8 个 Skill / 10 个工具与注册表
+│     ├─ skills/           8 个 Skill / 11 个工具与注册表
 │     ├─ llm/              mock + OpenAI 兼容客户端
 │     └─ trace/            Trace 存储与种子数据
 ├─ memory/                 记忆文件：AGENTS.md（项目级）+ agents/<name>.md（Agent 级）
 ├─ contracts/              跨栈契约（单一真源）：tools / skills / golden-cases / 事件 / 会话 entry
 ├─ runtime-ts/             TypeScript 侧 runtime：Pi Agent SDK 装配（defineTool / skills / SessionManager）
-├─ frontend/               Vue3 单页控制台（含登录、工作台、审批、看板）
+├─ frontend/               Vue3 单页控制台（含登录、工作台、审批、看板、主数据、运维）
 ├─ scripts/                备份 / 恢复脚本
 └─ data/                   运行时 SQLite（已忽略，不入库）
 ```
 
 **双轨：同一套契约，两个 runtime。** 原系统用的是「Pi Agent SDK + TypeScript」，而业务语义（策略、审批、幂等、FSM、审计）在 Python 侧 —— 硬在 TS 里复刻一遍就是两个真相。所以做成两层：
 
-- `backend/scripts/export_contracts.py` 把 10 个工具与 8 个技能的**唯一一份定义**导出到 `contracts/{tools,skills}.json`（`--check` 检测漂移）；
+- `backend/scripts/export_contracts.py` 把 11 个工具与 8 个技能的**唯一一份定义**导出到 `contracts/{tools,skills}.json`（`--check` 检测漂移）；
 - `runtime-ts/src` 只读导出物装配：`defineTool()` × 10（schema 直接来自导出物，不手写）、`loadSkillsFromDir()` 装 8 个技能、`SessionManager` 存会话、`createAgentSession()` 一条调用组装完；
 - TS 的 `defineTool.execute` 落到 `POST /api/runtime/tool`，走与 `/chat` **同一条** `ToolPipeline` —— 能力边界、策略、审批、幂等账本、FSM、审计、输出治理、会话 entry 全在同一处，**不双实现**；
 - `backend/scripts/twin_parity.py` 起两个独立服务实例（各带一份同种子数据库），跑 15 步 golden 剧本比对 status / card / decision / 输出 / 事件序列 / 血缘哈希 / 会话投影。**实测 15 步 0 差异**。
@@ -196,11 +196,24 @@ python scripts/smoke_scenarios.py                # 端到端 7 组（服务需�
 | 崩溃注入 | `scripts/chaos_resume.py`：子进程跑真实工具调用并在 `create_plan` 前后撑开窗口，父进程按 5/25/45/65/90/120ms 偏移 `TerminateProcess`（等同 `kill -9`），重启后同契约重放，断言「计划恰好 1 条、账本 1 行 ok」 |
 | 审批等待态持久化 | `approvals.py` + `task_runs.pending_approval_*`：审批以 DB 为唯一事实源，本地 Event 只做加速、最多等一个轮询间隔；重启后 `resume` 能按 `pending_approval_id` 接回那一步，而不是重跑整个 ReAct |
 | 混合意图路由 | `orchestrator/router.py`，`ROUTER_MODE=rules/hybrid/llm` 可切，含 LLM 异常回退测试；`awaiting_slots` 显式标记「上一轮是否问了问题」，避免历史槽位把闲聊劫持成业务动作 |
-| 分层 Skill / 工具 | 8 个 Skill、10 个工具，注册即用；`ToolSpec.scope=read/write` + `roles` 拒绝越权调用 |
+| 分层 Skill / 工具 | 8 个 Skill、11 个工具，注册即用；`ToolSpec.scope=read/write` + `roles` 拒绝越权调用 |
 | 显式装配 / 能力边界 | `runtime/`：`AgentSpec`（JSON 能力声明）、`ResourceLoader`（校验 + reload + 渐进披露）、`AgentSession`（授权集 + 指纹 + guard）；`agent/pipeline.py` 执行期硬校验（含回放 / resume 路径）；`GET /api/agents`、`GET /api/agents/{name}/skills` 可查 |
 | 人工降级通道 | `POST /api/plans/{id}/cancel` 仅 manager/admin，**显式豁免 Agent 审批**并写 `waiver_reason`；`GET /api/governance/manual-overrides` 拉豁免台账（主管），同一次豁免只计一条（`governance_events` 优先于 `audit_log` 历史记录）。仍走 FSM 与审计 |
 | 治理与审计 | 两张表分工：`audit_log` 记「谁做了什么」，`governance_events` 只追加、记「治理状态为什么变了」（工具启停、Agent 热更新、审批豁免、Token 撤销）；`GET /api/audit`、`GET /api/governance/events`（主管）；写工具、审批决策、手工接口、知识同步、ASR 均留痕；`Idempotency-Key` 防重放 |
-| 录音 → 纪要 | 分片上传 → Redis/内存聚合 → ASR（mock / faster_whisper / command）→ 结构化纪要 |
+| 录音 → 纪要 | 分片上传 → Redis/内存聚合 → ASR（mock / faster_whisper / command）→ 结构化纪要；同意闸门、留存清理、核准版本链（`audio_minutes`）可举证 |
+| 业务读模型 | `GET /api/business/stats`：计划 / 签到 / 有效拜访率 / 平均停留 / 待办核销 / 逾期 / 超距拦截。窗口按自然日、分母是「已判定」而非「计划数」；销售看自己、主管看全量 |
+| 主数据维护 | `GET/POST /api/customers`、`GET/POST /api/stores`；创建/修改计划时校验**门店必须属于该客户**，避免「在 A 客户门店签到、记到 B 客户名下」 |
+| 主数据生命周期 | `PATCH /api/customers/{id}`、`PATCH /api/stores/{id}`（编辑）、`POST .../disable|enable`（软删）；停用项默认不出现在列表、不能再建计划或挂门店，但历史报表仍可 `include_disabled=1` 查到；编辑字段走白名单（`customer_id/owner_id` 不可改） |
+| 团队下钻 | `GET /api/business/stats` 主管视角额外返回 `by_owner`（分人计划/签到/有效拜访率）与 `by_customer`（Top N 客户）；分人排行之和与团队总量由基线脚本机器校验，防止两套口径打架 |
+| 区域下钻 | 同一端点再返回 `by_region`（按门店 `region` 聚合）；`region` 为空归「未分组」，保证"各区域之和 = 团队总量"，导出 CSV 同步增加「区域」列 |
+| 归属转移 | `GET /api/customers/{id}/transfer/preview`（影响面预检：门店/未完成计划/待办/已核准纪要 + 目标负载）、`POST /api/customers/{id}/transfer`（仅主管，事务内迁移未完成计划并逐条写 `plan_change_log`，已完成/已取消保留原负责人） |
+| 批量导入 | `POST /api/import/customers.csv`、`POST /api/import/stores.csv`：multipart 上传、兼容 Excel BOM/GBK、逐行校验、同名跳过、返回 `created/skipped/failed + 行号明细`；单次上限 500 行 / 1MB |
+| 纪要版本 diff | `GET /api/audio/{id}/minutes/diff?from_version=&to_version=`：字段级对比（标量 `changed`、列表按增删），状态流转单独返回，不混进内容变更 |
+| 通知投递队列 | `GET /api/notifications?status=`、`POST /api/notifications/{id}/ack`：outbox 默认 `pending`（写入 ≠ 送达），回调后才变 `sent/failed`，`attempts` 累加、重复回调幂等、失败可重试 |
+| 计划分页与团队视角 | `GET /api/plans?scope=team&limit=&offset=`：主管可看全量，销售请求团队视角返回 403；`has_more` 用 limit+1 判断，刚好整页不误报 |
+| 归档候选 | `GET /api/maintenance/archive-candidates?days=90`：只读报告，列出停用超 N 天的客户/门店及关联历史数据量；系统不自动搬移或删除 |
+| 待办闭环 | `GET /api/todos?status=open/done/overdue/all`（逾期是派生视图，不落库）、`PATCH /api/todos/{id}`、`POST /api/todos/batch-complete`（逐条返回成功/失败，不让一条越权回滚整批） |
+| 报表导出 | `GET /api/export/visits.csv`：按日期区间导出计划+签到+有效性+日志摘要，带 BOM 可直接进 Excel；销售仅自己、主管全量 |
 | 知识检索 | 可插拔 embedding 后端：`hash`（零依赖，默认）/ `local`（bge-base-zh ONNX，CPU 15ms/条）；检索为 IDF 覆盖度 + BM25 混合打分，Milvus 或 SQLite 两种索引；语义只在「字面完全对不上且语义明显第一」时兜底，不做重排（实测重排是负收益，见 `backend/evals/retrieval_eval.json`） |
 | 数据管道 | `domain/pipeline.py` 用事件箱 + `drain()` 模拟 Hive → Kafka 同步 |
 | schema 演进 | `domain/migrations.py`：版本化迁移（`schema_migrations` + `BEGIN IMMEDIATE` 单事务），不再散落 `PRAGMA` + `ALTER`；逐条执行而非 `executescript`（后者隐式 COMMIT，会把「要么全成」变成「成一半」） |
@@ -260,7 +273,7 @@ python scripts/smoke_scenarios.py                # 端到端 7 组（服务需�
 | 环节 | 命令 | 结果 |
 |---|---|---|
 | 静态检查 | `ruff check backend` | 0 告警（E/F/I 全开） |
-| 单元 / 集成 | `python -m pytest` | **214 条用例**（208 passed / 6 skipped） |
+| 单元 / 集成 | `python -m pytest` | **296 条用例**（290 passed / 6 skipped） |
 | 行为评测 | `python backend/scripts/run_eval.py --trials 5` | 25 条 × 5 轮 = **125 次执行**：通过率 1.0（95% Wilson CI [0.9702, 1.0]）/ 路由 1.0 / 审批覆盖 1.0 / 禁调工具违规 0；1 条需真模型的用例显式跳过 |
 | 企业级数据 | `python backend/scripts/enterprise_evidence.py` | **6 组**实测，见下表 |
 | 端到端冒烟 | `python backend/scripts/smoke_scenarios.py` | **7/7**（含双通道治理、能力快照、断点续跑兼容） |
@@ -270,11 +283,14 @@ python scripts/smoke_scenarios.py                # 端到端 7 组（服务需�
 | 检索 A/B | `python backend/scripts/retrieval_eval.py` | hybrid **Recall@1 96.7%** vs vector 91.1%（1140 篇）；p=0.0156；延迟 −73.8% |
 | token 治理 | `python backend/scripts/token_governance.py` | 裁剪离散度 **1.72× → 1.34×**；估算器 MAE **5.7%** |
 | 并发压测 | `python backend/scripts/sync_stress.py` | naive 每轮 **1~4/40** 陈旧覆盖（5 轮，偶发 0）→ 守卫 **5 轮全 0/40** |
-| 契约单一真源 | `python backend/scripts/export_contracts.py --check` | **10** 个 Tool / **8** 个 Skill，版本 `0.2.0`；导出物与代码漂移即非 0 退出 |
+| 契约单一真源 | `python backend/scripts/export_contracts.py --check` | **11** 个 Tool / **8** 个 Skill，版本 `0.2.0`；导出物与代码漂移即非 0 退出 |
 | 双轨对拍 | `python backend/scripts/twin_parity.py` | 起两个服务实例各带一份同种子库，同一份 **15 步** golden 剧本：**0** 处差异；`content_hash` 两轨逐字节一致；Pi 会话投影字段无缺失 |
-| 声明账本 | `python backend/scripts/verify_claims.py` | **21** 条声明（文档数字 → 脚本 → 结果文件 → 期望）全部可读，**0 失败 / 0 过期** |
+| 声明账本 | `python backend/scripts/verify_claims.py --strict` | **40** 条声明（文档数字 → 脚本 → 结果文件 → 期望）全部可读，**0 失败 / 0 过期**；过期即红 |
 | 文档一致性 | `python backend/scripts/verify_docs.py` | **0** 处不一致（首次运行报出 5 处） |
 | 真模型链路 | `python backend/scripts/live_smoke.py` | **5/5**（补全 / function calling / 意图分类 / 六段摘要 / tool_calls 回传格式），无密钥自动跳过、不进 CI |
+| 业务结果基线 | `python backend/scripts/business_baseline.py` | **20/20** 次全链成功（建计划→签到→同意→转写→核准→待办→日志→签退→提醒→核销），含归属转移 / 批量导入 / 区域下钻 / 纪要 diff / 通知队列的真实读写校验 |
+| 容量探针 | `python backend/scripts/capacity_probe.py` | 1/4/8 并发 × 2 端点全零错误；P50/P95/P99 与拐点写入 `backend/evals/capacity.json`（本机实测：看板端点 P95 从 c=1 的 ~79ms 到 c=8 的 ~221ms）；**延迟只报告不设阈值**，理由见下 |
+| 依赖故障演练 | `python backend/scripts/chaos_dependencies.py` | 断 Redis → 内存锁降级且核心链路可用；`STRICT_DEGRADE=1` → 拒绝启动；DB 不可达 → `/api/health` 报 `degraded`，三场景全过 |
 
 企业级数据（`enterprise_evidence.py` 的真实输出，不是估算）：
 
@@ -288,7 +304,7 @@ python scripts/smoke_scenarios.py                # 端到端 7 组（服务需�
 | 评测可信度 | 25×5=125 次执行，1.0，**CI [0.9702, 1.0]**；P95 跨轮 1281–1572ms（+22.7%，故不作门禁） |
 | 知识同步 | 重复 3 次 → **写 1 次**（stale 2）；乱序 v3→v2 → 内容仍为 v3；删除后旧事件 → 不复活；失败 2 次重试后成功；死信 1 条重放成功 |
 | 成本 | 3 轮新对话：输入 1,970 / 输出 409 token，**297.4 token/轮**；示例单价下 $0.001488（单价由配置给，示例非报价） |
-| 测试资产 | **214** 条用例（208 通过 / 6 跳过） |
+| 测试资产 | **296** 条用例（290 通过 / 6 跳过） |
 
 崩溃注入的实际分布（这才是它有价值的地方，不是「全绿」两个字）：
 
@@ -307,6 +323,29 @@ python scripts/smoke_scenarios.py                # 端到端 7 组（服务需�
 
 > **关于「100% 审批」的准确口径**：模型自主发起的高危动作（`cancel_visit_plan` 等）无例外进入 HITL；但系统保留一条**有意建模**的人工通道——主管在模型不可用时可直接取消计划，不经过 Agent 审批。这不是未声明的绕过：限定 manager/admin、销售本人不可替代操作、仍走显式 FSM 迁移表、仍写审计，且豁免理由 `explicit_human_action_by_manager` 与台账端点都可举证。设计权衡是：审批约束的是「模型自主发起的可能误判动作」，不是「有身份、有明确意图的人」；若主管不在时模型又不可用，把人工通道也锁进审批等于业务停摆。详见 `routes_visit.py:cancel_plan_manual` 与 `test_governance.py`。
 
+## 7.1 面试官延伸提问：代码落点速查
+
+简历上每条能力都可能被往下追一层。这张表把「问什么 → 去哪个文件看 → 跑哪条命令」写在一起，避免现场只会说概念。
+
+| 追问 | 代码 / 数据落点 | 现场可跑的证据 |
+|---|---|---|
+| Agent 是不是套壳？工具调用循环怎么写？ | `app/orchestrator/loop.py`（`max_steps` / `stop_reason`）、`app/agent/pipeline.py`、`app/runtime/`（装配层） | `python -m pytest backend/tests/test_execution_contract.py` |
+| 工具返回一大坨 JSON 怎么办？ | `app/agent/output_guard.py`：PII 掩码 → 按 token 裁剪 → 引用化 → `tool_outputs` 原文回查（sha256） | `python backend/scripts/enterprise_evidence.py` |
+| 上下文压缩会不会丢信息？ | `app/agent/context.py`：结构化摘要 + LLM 摘要 + 确定性兜底；会话树 `branch_summary` / `context_edit` | `python backend/scripts/memory_evidence.py` |
+| 审批怎么防重放 / 自我审批？ | `app/approvals.py`：`decision_nonce` CAS 条件更新；`server` 侧校验发起人 ≠ 决策人 | `python backend/scripts/enterprise_evidence.py`（重放 5→1、并发 6→1） |
+| 越权怎么防？知道 ID 能不能改别人的？ | `ensure_owner_or_manager`、`_require_consent`、`_ensure_store_belongs`、`app/policy/engine.py` 最严合并 | `python -m pytest backend/tests/test_enterprise_hardening.py` |
+| 幂等和「恰好一次」怎么做到的？ | `app/domain/idempotency.py` + `tasks.py` + `chaos_resume.py` 真 `kill -9` | `python backend/scripts/chaos_resume.py`（6/6） |
+| 崩溃后状态怎么恢复？ | `task_runs` / `turn_checkpoints` / `tool_executions`，启动对账标 `unknown` 而非删除 | `python backend/scripts/chaos_resume.py` |
+| 检索为什么不用纯向量？ | `app/adapters/knowledge.py`：IDF 覆盖度 + BM25 混合；标注集 102 查询 / 1140 语料 | `python backend/scripts/retrieval_eval.py` |
+| 多 consumer 并发会覆盖吗？ | `app/domain/knowledge_sync.py`：`source_version > 当前版本` 写守卫（比较与写入同一条 SQL） | `python backend/scripts/sync_stress.py`（守卫 0/40） |
+| 文档数字会不会编？ | `backend/evals/claims.json` 40 条声明 + `verify_claims.py --strict` + `verify_docs.py` | `python backend/scripts/verify_claims.py --strict` |
+| 业务闭环真的跑通了吗？ | `backend/scripts/business_baseline.py` 20 次全链 + `business_baseline.json` | `python backend/scripts/business_baseline.py` |
+| 能扛多少并发 / 出事怎么办？ | `scripts/capacity_probe.py`、`scripts/chaos_dependencies.py`；延迟只报告、错误率才卡门禁 | 两条脚本各一条命令，结果落 `backend/evals/` |
+| 前端为什么不用工程化框架？ | `frontend/index.html` 只留模板（≈1.1k 行），`app.css` / `app.js` 分离，`/static` 直接挂载；零构建 = 零供应链 | `python backend/run.py` 后访问 `/`，三个静态资源均 200 |
+| 为什么不直接用 LangChain？ | 执行契约 / 能力指纹 / 效果级幂等都要绑定自己的 `turn/step/call`，现成框架不暴露这些钩子 | `python -m pytest backend/tests/test_execution_contract.py backend/tests/test_idempotency.py` |
+
+> 口径纪律：说「可复现的能力证据」而不是「生产系统」；mock 模式跑通不等于接了真模型；单机 SQLite 的容量数字不等于生产 QPS。演示时优先跑命令，不靠形容词。
+
 ## 8. 边界与已知限制
 
 - 仅 Mock CRM / POI；ASR 默认 mock，真实转写需安装 `faster-whisper` 或配置 `ASR_COMMAND` 网关。
@@ -314,7 +353,12 @@ python scripts/smoke_scenarios.py                # 端到端 7 组（服务需�
 - MySQL 只完成方言翻译与驱动接线，未在真实 MySQL 实例验证；默认仍是 SQLite 单机。**版本化迁移目前只对 SQLite 执行**（`migrations.apply(sqlite_path)`），走 MySQL 部署前需要补一套等价 DDL —— 这条没有做，不算已支持。
 - **幂等是「有效一次」不是分布式事务**：`create_visit_plan / checkin / checkout / update_visit_plan` 有业务自然唯一键（同时段唯一计划、计划状态机），崩溃重放能认领已有结果；`save_visit_log` 没有自然唯一键，极端情况下（副作用已提交、账本未终态、进程死）重放可能留下重复日志。这是取舍，不是疏漏：给它编一个唯一键反而会把「同一计划写两条真实日志」这种合法场景挡掉。
 - 多 worker 需显式设 `RECONCILE_ON_START=0`，并由一次单独进程做启动对账：`python -m app.maintenance reconcile`（或 `make reconcile`）。否则每个 worker 都会把别人的 `running` 记成 `unknown`。
-- **输出治理按字符裁，不是按 token 裁**：中文 1 字≈1 token 时够用，英文/代码会偏（一个字符远小于一个 token）。要精确得接 tokenizer，本项目为了「零依赖、可离线」没做。
+- **输出治理已按 token 预算裁**：v0.10 起用估算器 + 900 token 预算，实测把离散度从 1.72× 降到 1.34×；估算器对 tiktoken 的 MAE 5.7%，没有把估算当精确计数。
+- **通知是「可审计的投递意图」不是「已送达」**：outbox 有 `pending/sent/failed` 与 `attempts`，但没有接企微/短信 worker；真实触达需要外部渠道凭证，本项目没有做。
+- **容量数字只代表单机 SQLite + mock LLM**：`capacity_probe.py` 的 P95 来自真 HTTP 但与部署机调度强相关，所以门禁只卡错误率、延迟只报告。要生产 QPS 需要在目标机器上换真实依赖重测。
+- **多租户隔离没做**：归属校验做到「销售只看自己、主管看全量」，但没有 `tenant_id` 字段与租户级行过滤，不是 SaaS 多租户系统。
+- **归档只出只读报告**：`archive-candidates` 列出停用超期的主数据与关联历史量，搬移/冷存/删除策略需产品决策，系统不自动执行。
+- **客户归属转移是主管单点 + 审计留痕**：没有第二人复核流程；目标只能是有 `sales` 角色的用户，停用客户禁止转移。
 - **知识同步的并发保护靠 SQLite 写锁**：版本守卫写在 SQL 里能防乱序覆盖，但没有做过真实多 consumer 压测；换 MySQL 时行锁语义不同，需要重新验证。
 - **5 轮评测撑不起统计检验**：Wilson 区间能给「这批用例的通过率范围」，不能回答「新版本比旧版本好多少」——那需要 30+ 轮或配对设计。
 - **成本单价是配置项、示例不是报价**：token 是真实计量的，钱是按配置单价换算的；没有接缓存命中价、阶梯价、推理 token 另计这些真实计费口径。

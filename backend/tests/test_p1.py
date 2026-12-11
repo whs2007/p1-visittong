@@ -198,7 +198,7 @@ def test_dashboard_after_turn(client):
     stats = client.get("/api/dashboard/stats").json()
     assert stats["summary"]["total"] >= 1
     assert len(stats["skills"]) == 8
-    assert len(stats["tools"]) == 10
+    assert len(stats["tools"]) == 11  # v0.10 新增 record_sop_step
 
 
 # --------------------------------------------------------------------------- #

@@ -36,6 +36,10 @@ class ToolContext:
     idem: Any = None
     #: 本次调用的执行凭证（可观测用：谁、以什么能力集、在哪个技能下调的）
     contract: dict[str, Any] | None = None
+    #: 本次调用是否已通过人工审批。工具用它区分「策略放行」与「主管确认过」：
+    #: 距离 500~2000 米这类需要人工确认的判定，只有在审批通过后才允许落库，
+    #: 否则返回 need_input 让人去走审批，而不是静默接受。
+    approved: bool = False
 
     async def remember(self, **entity: str) -> None:
         await self.state.set_entity(self.session_id, {k: v for k, v in entity.items() if v})

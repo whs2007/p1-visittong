@@ -132,8 +132,6 @@
     "source": "backend/app/api/routes_obs.py:_cost_summary · app/orchestrator/loop.py"
   },
   "tests": {
-    "tests": 0,
-    "files": 0,
-    "method": "pytest --collect-only 统计"
+    "skipped": true
   }
 }
