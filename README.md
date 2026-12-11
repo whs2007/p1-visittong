@@ -333,28 +333,7 @@ python scripts/smoke_scenarios.py                # 端到端 7 组（服务需�
 
 > **关于「100% 审批」的准确口径**：模型自主发起的高危动作（`cancel_visit_plan` 等）无例外进入 HITL；但系统保留一条**有意建模**的人工通道——主管在模型不可用时可直接取消计划，不经过 Agent 审批。这不是未声明的绕过：限定 manager/admin、销售本人不可替代操作、仍走显式 FSM 迁移表、仍写审计，且豁免理由 `explicit_human_action_by_manager` 与台账端点都可举证。设计权衡是：审批约束的是「模型自主发起的可能误判动作」，不是「有身份、有明确意图的人」；若主管不在时模型又不可用，把人工通道也锁进审批等于业务停摆。详见 `routes_visit.py:cancel_plan_manual` 与 `test_governance.py`。
 
-## 7.1 面试官延伸提问：代码落点速查
-
-简历上每条能力都可能被往下追一层。这张表把「问什么 → 去哪个文件看 → 跑哪条命令」写在一起，避免现场只会说概念。
-
-| 追问 | 代码 / 数据落点 | 现场可跑的证据 |
-|---|---|---|
-| Agent 是不是套壳？工具调用循环怎么写？ | `app/orchestrator/loop.py`（`max_steps` / `stop_reason`）、`app/agent/pipeline.py`、`app/runtime/`（装配层） | `python -m pytest backend/tests/test_execution_contract.py` |
-| 工具返回一大坨 JSON 怎么办？ | `app/agent/output_guard.py`：PII 掩码 → 按 token 裁剪 → 引用化 → `tool_outputs` 原文回查（sha256） | `python backend/scripts/enterprise_evidence.py` |
-| 上下文压缩会不会丢信息？ | `app/agent/context.py`：结构化摘要 + LLM 摘要 + 确定性兜底；会话树 `branch_summary` / `context_edit` | `python backend/scripts/memory_evidence.py` |
-| 审批怎么防重放 / 自我审批？ | `app/approvals.py`：`decision_nonce` CAS 条件更新；`server` 侧校验发起人 ≠ 决策人 | `python backend/scripts/enterprise_evidence.py`（重放 5→1、并发 6→1） |
-| 越权怎么防？知道 ID 能不能改别人的？ | `ensure_owner_or_manager`、`_require_consent`、`_ensure_store_belongs`、`app/policy/engine.py` 最严合并 | `python -m pytest backend/tests/test_enterprise_hardening.py` |
-| 幂等和「恰好一次」怎么做到的？ | `app/domain/idempotency.py` + `tasks.py` + `chaos_resume.py` 真 `kill -9` | `python backend/scripts/chaos_resume.py`（6/6） |
-| 崩溃后状态怎么恢复？ | `task_runs` / `turn_checkpoints` / `tool_executions`，启动对账标 `unknown` 而非删除 | `python backend/scripts/chaos_resume.py` |
-| 检索为什么不用纯向量？ | `app/adapters/knowledge.py`：IDF 覆盖度 + BM25 混合；标注集 102 查询 / 1140 语料 | `python backend/scripts/retrieval_eval.py` |
-| 多 consumer 并发会覆盖吗？ | `app/domain/knowledge_sync.py`：`source_version > 当前版本` 写守卫（比较与写入同一条 SQL） | `python backend/scripts/sync_stress.py`（守卫 0/40） |
-| 文档数字会不会编？ | `backend/evals/claims.json` 40 条声明 + `verify_claims.py --strict` + `verify_docs.py` | `python backend/scripts/verify_claims.py --strict` |
-| 业务闭环真的跑通了吗？ | `backend/scripts/business_baseline.py` 20 次全链 + `business_baseline.json` | `python backend/scripts/business_baseline.py` |
-| 能扛多少并发 / 出事怎么办？ | `scripts/capacity_probe.py`、`scripts/chaos_dependencies.py`；延迟只报告、错误率才卡门禁 | 两条脚本各一条命令，结果落 `backend/evals/` |
-| 前端为什么不用工程化框架？ | `frontend/index.html` 只留模板（≈1.1k 行），`app.css` / `app.js` 分离，`/static` 直接挂载；零构建 = 零供应链 | `python backend/run.py` 后访问 `/`，三个静态资源均 200 |
-| 为什么不直接用 LangChain？ | 执行契约 / 能力指纹 / 效果级幂等都要绑定自己的 `turn/step/call`，现成框架不暴露这些钩子 | `python -m pytest backend/tests/test_execution_contract.py backend/tests/test_idempotency.py` |
-
-> 口径纪律：说「可复现的能力证据」而不是「生产系统」；mock 模式跑通不等于接了真模型；单机 SQLite 的容量数字不等于生产 QPS。演示时优先跑命令，不靠形容词。
+> 口径纪律：以上数字均为**本机可复现的能力证据**，不等价生产系统指标；mock 模式跑通不等于接了真模型，单机 SQLite 的容量数字不等于生产 QPS。
 
 ## 8. 边界与已知限制
 
