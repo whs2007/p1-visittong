@@ -45,7 +45,7 @@ async def governance_events(
     target_type: str | None = None,
     target_id: str | None = None,
     # agent_actions=1 时只看「Agent 改了什么」这一类：录音同意 / 纪要核准 /
-    # 待办创建与提醒，避免和业务动作台账混在一起（docs/16 N12）
+    # 待办创建与提醒，避免和业务动作台账混在一起
     agent_actions: int = 0,
     limit: int = 100,
     # 游标分页：台账是 append-only 的，offset 翻页在新增记录时会重复/漏行。

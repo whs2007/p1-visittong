@@ -116,7 +116,7 @@ class Settings(BaseSettings):
     audio_max_upload_bytes: int = 64 * 1024 * 1024    # 单次录音 64MB
     audio_max_chunks: int = 512
     audio_upload_ttl_s: int = 3600                    # 1 小时未完成即回收
-    # 拜访有效性阈值：可配置，未与真实企业指标对齐（docs/16 N2）
+    # 拜访有效性阈值：可配置，未与真实企业指标对齐
     visit_sop_steps: str = "checkin,minutes,log,todo_confirm,checkout"
     min_visit_minutes: int = 5
     # ---------- 知识检索（生产 Milvus；本地降级向量索引）----------

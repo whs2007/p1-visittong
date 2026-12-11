@@ -1,6 +1,6 @@
 """验证本地 ONNX embedding 可用性并测速（不依赖项目代码，纯环境体检）。
 
-产出：docs/evidence/embedding-probe-*.json
+产出：.probe-evidence/embedding-probe-*.json
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from tokenizers import Tokenizer
 ROOT = Path(__file__).resolve().parents[1]
 # 与 app.adapters.embedding.DEFAULT_LOCAL_DIR 保持一致；可被环境变量覆盖。
 MODEL_DIR = Path(os.getenv("EMBEDDING_MODEL_DIR") or ROOT / "models" / "bge-base-zh-v1.5")
-OUT = ROOT / "docs" / "evidence"
+OUT = ROOT / ".probe-evidence"
 
 
 def load():

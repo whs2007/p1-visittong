@@ -12,7 +12,7 @@
     python backend/scripts/enterprise_evidence.py --json out.json
     python backend/scripts/enterprise_evidence.py --fast        # 跳过用例收集
 
-每组数据都带 `method`（怎么测的）与 `source`（代码落点），方便被追问时直接定位。
+每组数据都带 `method`（怎么测的）与 `source`（代码落点），方便复核时直接定位。
 """
 from __future__ import annotations
 

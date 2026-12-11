@@ -1,8 +1,8 @@
 """语义融合参数扫描：在标注集上给 `semantic_weight` / `semantic_rescue` 选值。
 
 为什么非要扫，而不是给个「经验值 0.3」：
-    `docs/10` 里已经吃过一次亏——写「换个更好的模型就行」，结果没有数字支撑，
-    被追问「提升多少、代价多少」就哑了。这里把每个组合的 Recall@1 / 负例误召回
+    早期已经吃过一次亏——写「换个更好的模型就行」，结果没有数字支撑，
+    答不清「提升多少、代价多少」。这里把每个组合的 Recall@1 / 负例误召回
     / 延迟都打出来，选哪一组是**看表决定的**，写进文档也带得出证据。
 
 口径：
@@ -40,7 +40,7 @@ from retrieval_eval import (  # noqa: E402
     load_corpus,
 )
 
-OUT_DIR = ROOT / "backend" / "docs" / "evidence"
+OUT_DIR = ROOT / "backend" / ".probe-evidence"
 
 WEIGHTS = (0.20, 0.30, 0.35, 0.45, 0.60)
 FUSIONS = ("none", "rrf", "weighted")

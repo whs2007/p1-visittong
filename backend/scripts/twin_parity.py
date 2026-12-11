@@ -47,9 +47,9 @@ ROOT = Path(__file__).resolve().parents[2]
 BACKEND = Path(__file__).resolve().parents[1]
 RUNTIME_TS = ROOT / "runtime-ts"
 # 结论文件落在 backend/evals/（随仓库提交，CI 里也能被 verify_claims 读到）；
-# docs/evidence/ 只是给人翻的副本——docs/ 整个目录有意不入库，放那儿等于只在本机有证据。
+# .probe-evidence/ 只是给人翻的副本——目录有意不入库，证据只在本机保留。
 RESULT = ROOT / "backend" / "evals" / "twin_parity.json"
-EVIDENCE = ROOT / "docs" / "evidence"
+EVIDENCE = ROOT / ".probe-evidence"
 
 sys.path.insert(0, str(BACKEND))
 
@@ -370,7 +370,7 @@ def main(argv: list[str] | None = None) -> int:
         if EVIDENCE.is_dir():
             stamped.write_text(payload, encoding="utf-8")
             (EVIDENCE / "twin-parity-latest.json").write_text(payload, encoding="utf-8")
-        print("证据：" + str(RESULT) + ("" if EVIDENCE.is_dir() else "（docs/ 不存在，未写副本）"))
+        print("证据：" + str(RESULT) + ("" if EVIDENCE.is_dir() else "（证据目录不存在，未写副本）"))
 
         print(f"\n步骤 {report['steps']} 条，差异 {report['diff_count']} 处")
         for diff in diffs[:12]:

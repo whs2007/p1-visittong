@@ -421,7 +421,7 @@ async def checkin(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
     if not allowed.ok:
         return ToolResult("error", f"计划当前状态是 {plan['status']}，不能签到。", {})
 
-    # 距离判定单一真源（docs/18 审计修正）：
+    # 距离判定单一真源（审计修正）：
     # 旧实现用 `args.get("lng") or 116.316` 兜底坐标，等于把没传定位的人都
     # 放在同一个点上再标成 server——那是伪造校验。现在没有定位就明说没有，
     # 让调用方补坐标或走自报距离（标 client）。
@@ -523,11 +523,11 @@ async def checkout(args: dict[str, Any], ctx: ToolContext) -> ToolResult:
     if not result.ok:
         return ToolResult("error", f"计划当前状态是 {plan['status']}，不能签退。", {})
 
-    # 拜访有效性：签退时算一次快照（docs/16 N2/N3）
+    # 拜访有效性：签退时算一次快照
     # 三个维度：停留时长、SOP 步骤完成度、是否有日志。缺任一给提示但不硬拦——
     # 拦住一次真实拜访比漏记一次假拜访代价更高（人工豁免通道保留）。
     #
-    # 审计修正（docs/18）：SOP 完成度原先只认 record_sop_step 手工记录，
+    # 审计修正：SOP 完成度原先只认 record_sop_step 手工记录，
     # 而默认 SOP 里的 checkin / minutes / todo_confirm 从来没人记 —— 一次
     # 完整拜访也会被判"无效"。现在改为「事件派生 + 手工记录」取并集：
     # 签到记录、日志、已核准纪要、已生成待办本身就是证据，不需要再手动打勾。

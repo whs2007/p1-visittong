@@ -65,7 +65,7 @@ def test_minutes_structure() -> None:
 
 def test_audio_chunk_aggregation_and_complete(client, manager_client) -> None:
     base = "/api/audio/up_test"
-    # 新契约：上传前须先告知并取得同意（docs/16 N6）
+    # 新契约：上传前须先告知并取得同意
     assert client.post(f"{base}/consent", json={"granted": True}).status_code == 200
     first = client.post(
         f"{base}/chunk", data={"seq": "1"},

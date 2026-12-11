@@ -28,7 +28,7 @@ from app.adapters.knowledge import LocalKnowledge  # noqa: E402
 from app.domain.db import Database  # noqa: E402
 
 CORPUS = ROOT / "backend/evals/retrieval_corpus.jsonl"
-OUT_DIR = ROOT / "backend/docs/evidence"
+OUT_DIR = ROOT / "backend/.probe-evidence"
 TOP_K = 3
 
 # 三组用例，各自证明一件事。expect 是语料里真实存在的 ref_id。

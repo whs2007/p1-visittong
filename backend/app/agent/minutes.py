@@ -1,6 +1,6 @@
 """拜访纪要生成：确定性结构化摘要（离线可用），live 模式可再交给 LLM 精炼。
 
-合规口径（docs/16 N8）：纪要默认 draft，高风险字段（姓名/数字/期限/决议）
+合规口径：纪要默认 draft，高风险字段（姓名/数字/期限/决议）
 需人工核准后才落库、才生成待办。核准动作写治理台账，可回放。
 """
 from __future__ import annotations
@@ -53,7 +53,7 @@ def generate_minutes(transcript: str) -> dict[str, Any]:
         "points": points,
         "next_action": next_action,
         "next_action_due_at": parse_due_at(next_action),
-        # 意向信号钩子：字段留空，等真实标注数据到位后再填（docs/16 N5）
+        # 意向信号钩子：字段留空，等真实标注数据到位后再填
         "signals": [],
         "transcript_chars": len(text),
     }

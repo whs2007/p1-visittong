@@ -1,7 +1,7 @@
 /* ============================================================
    * 拜访通 · BD 拜访 Agent — 单文件 Vue3 控制台（零构建）
    * 依赖：window.Vue（/static/vendor/vue.global.prod.js）
-   * 接口契约：projects/p1-visittong/docs/04-数据模型与接口契约.md
+   * 接口契约：contracts/
    * ============================================================ */
   const { createApp } = Vue;
   const DEFAULT_USER_ID = 'sales-001';

@@ -1,4 +1,4 @@
-"""业务数据访问层（SQLite；DDL 兼容 MySQL，见 docs/04）。
+"""业务数据访问层（SQLite；DDL 兼容 MySQL）。
 
 MVP 采用"每请求新连接 + 短事务"，单机演示足够；生产替换 MySQL 只改 connect()。
 """
@@ -543,7 +543,7 @@ class Database:
             conn.execute("PRAGMA journal_mode=WAL")
             conn.executescript(SCHEMA)
             # 轻量迁移：v0.5 之前建的库没有能力快照列。MySQL 分支只做方言
-            # 翻译、无真实实例，旧库迁移仅覆盖 SQLite（见 docs/08 红线）。
+            # 翻译、无真实实例，旧库迁移仅覆盖 SQLite。
             cols = {row[1] for row in conn.execute("PRAGMA table_info(turn_checkpoints)").fetchall()}
             for column, ddl in (
                 ("agent_name", "TEXT"),

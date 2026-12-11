@@ -1,6 +1,6 @@
 """Trace 链路存储（SQLite）：一次 Turn 一条 trace，节点写入 trace_events。
 
-表结构见 docs/03-开发文档.md §5.2。
+表结构定义在本模块的建表语句中。
 所有 SQL 通过 asyncio.to_thread 执行，避免阻塞事件循环。
 """
 from __future__ import annotations

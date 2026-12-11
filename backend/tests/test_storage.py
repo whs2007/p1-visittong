@@ -1,7 +1,7 @@
 """Phase 7：存储方言适配（SQLite / MySQL）单元测试。
 
 说明：本机无 MySQL 实例，MySQL 路径只做「SQL 翻译 + 驱动缺失报错」的契约测试；
-真实 MySQL 端到端仍需在部署机验证（见 docs/04 与 README 的"未验证"说明）。
+真实 MySQL 端到端仍需在部署机验证（见 README 的"未验证"说明）。
 """
 from __future__ import annotations
 

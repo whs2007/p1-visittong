@@ -257,7 +257,7 @@ CREATE TABLE IF NOT EXISTS sop_progress (
 def _migrate_0004_compliance_and_effectiveness(conn: sqlite3.Connection) -> None:
     """v0.10：录音同意闸门 + 拜访有效性 + SOP 步骤进度。
 
-    三件事同属「行业默认有、项目整块缺」的补强（docs/16 的 P0/P2），
+    三件事同属「行业默认有、项目整块缺」的补强（早期补强清单），
     一起迁移、一起验证。采用 CREATE TABLE IF NOT EXISTS，重复执行安全。
     """
     _exec_script(conn, _0004)
@@ -265,7 +265,7 @@ def _migrate_0004_compliance_and_effectiveness(conn: sqlite3.Connection) -> None
 
 _0005 = """
 -- 纪要版本：草稿与核准版都留档。原实现"核准"只是把内存里的 status 改掉，
--- 没有落库，也就没有"当时核准的是哪一版"可举证（docs/18 审计发现）。
+-- 没有落库，也就没有"当时核准的是哪一版"可举证（审计发现）。
 CREATE TABLE IF NOT EXISTS audio_minutes (
   upload_id    TEXT NOT NULL,
   version      INTEGER NOT NULL,

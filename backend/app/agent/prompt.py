@@ -9,7 +9,7 @@ Pi 启动时只把 skill 的 name + description + path 注入 system prompt，
   4) runtime：当前时间 / 槽位 / 最近实体
 
 最后一行保留 [当前子 Skill: xxx] [槽位: {...}] 标记，Mock LLM 与既有 Trace
-解析依赖它（契约见 docs/04-数据模型与接口契约.md）。
+解析依赖它（契约见 contracts/）。
 """
 from __future__ import annotations
 

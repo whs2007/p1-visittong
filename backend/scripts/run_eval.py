@@ -98,7 +98,7 @@ def wilson_interval(successes: int, total: int, z: float = 1.96) -> tuple[float,
 def bootstrap_interval(values: list[float], *, resamples: int = 2000, seed: int = 20261108) -> tuple[float, float]:
     """按月 trial 均值做自助法区间：把「轮次」当抽样单位，比按用例更保守。
 
-    两种区间的差别是最容易被追问的点：
+    两种区间的差别是最容易混淆的点：
     - Wilson 把每次执行当独立伯努利试验（n = 用例 × 轮次），区间窄、偏乐观；
     - bootstrap 重采样**轮次**，承认「同一轮内部用例相关」，区间宽、更保守。
     单轮时 bootstrap 退化为点估计，此时只报 Wilson，并显式标注 trials=1。

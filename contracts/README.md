@@ -47,4 +47,4 @@ cd runtime-ts && npm run info -- --skill todo_query
 .venv-ci/Scripts/python.exe backend/scripts/verify_claims.py
 ```
 
-对拍结果落在 `backend/evals/twin_parity.json`（随仓库提交，`verify_claims.py` 直接读它；`docs/evidence/` 另存一份给人翻）。设计与实测见 `docs/14-双轨一致性.md`。
+对拍结果落在 `backend/evals/twin_parity.json`（随仓库提交，`verify_claims.py` 直接读它）。设计与实测见对拍脚本。

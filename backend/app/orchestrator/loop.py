@@ -1,6 +1,6 @@
 """编排核心：Turn 状态机 + ReAct 循环 + SSE 事件 + Trace。
 
-对齐 Pi agent 的分层（见 docs/07）：
+对齐 Pi agent 的分层：
   - 事件：EventFactory 统一包络（seq/ts/elapsed_ms），SSE 与 Trace 同源；
   - 工具：ToolPipeline 负责「凭证 -> 策略 -> 钩子 -> 审批 -> 执行 -> 记账 -> 观测」；
   - 上下文：prompt.build_system_prompt（技能索引 + 当前技能）+ 超预算压缩；

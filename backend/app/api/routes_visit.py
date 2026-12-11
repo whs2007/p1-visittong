@@ -149,7 +149,7 @@ async def update_todo(
 ):
     """待办核销 / 取消。原实现只有"建"和"提醒"，没有"关闭"——
 
-    待办闭环缺了最后一环，核销率这个业务指标也就无从谈起（docs/18 审计）。
+    待办闭环缺了最后一环，核销率这个业务指标也就无从谈起。
     """
     todo = ctx.db.get_todo(todo_id)
     if todo is None:

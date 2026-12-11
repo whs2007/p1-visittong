@@ -336,9 +336,9 @@ def main() -> int:
     )
 
     print(f"\n{LINE}")
-    print("全量回归：python -m pytest   （v0.7：115 passed）")
+    print("全量回归：python -m pytest   （v0.16：296 条用例）")
     print("端到端冒烟：AUTH_MODE=demo python backend/run.py && python backend/scripts/smoke_scenarios.py（7 组）")
-    print("设计取舍与追问清单：README「关键机制」+ 本仓 tests/ 对应用例")
+    print("设计取舍与验证落点：README「关键机制」+ 本仓 tests/ 对应用例")
     print(LINE)
     return 0
 

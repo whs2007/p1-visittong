@@ -5,7 +5,7 @@
     docker compose -f infra/docker-compose.yml -p p1-local --profile local up -d
     ../.venv-ci/Scripts/python.exe scripts/local_stack_smoke.py
 
-输出 JSON 报告到 docs/evidence/local-stack-<时间戳>.json，并把关键结论打到 stdout。
+输出 JSON 报告到 .probe-evidence/local-stack-<时间戳>.json，并把关键结论打到 stdout。
 任何一项没真的走真组件，脚本就以非零退出码结束——不允许「看起来通过了」。
 """
 from __future__ import annotations
@@ -147,7 +147,7 @@ with TestClient(app) as client:
 report["failures"] = failures
 report["ok"] = not failures
 
-out_dir = PROJECT_DIR / "docs" / "evidence"
+out_dir = PROJECT_DIR / ".probe-evidence"
 out_dir.mkdir(parents=True, exist_ok=True)
 out_path = out_dir / f"local-stack-{datetime.now():%Y%m%d_%H%M%S}.json"
 out_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")

@@ -195,7 +195,7 @@ def ensure_manager(
     v0.6 起，本轮新增的三个高权限端点（人工取消 / 豁免台账 / 能力热更新）
     统一走这个 helper，错误码与文案可预测；`hint` 让非审批类端点不套用
     「销售请通过对话发起」这句不适用提示。v0.4 遗留端点仍有内联角色判断，
-    尚未迁移，属已知工程债（见 docs/08）。
+    尚未迁移，属已知工程债。
     """
     if user["role"] not in ("manager", "admin"):
         suffix = hint if hint is not None else "；销售请通过对话发起，由主管审批"
