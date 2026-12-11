@@ -1,5 +1,9 @@
 ﻿# 拜访通 · BD 拜访 Agent
 
+[![CI](https://github.com/whs2007/p1-visittong/actions/workflows/ci.yml/badge.svg)](https://github.com/whs2007/p1-visittong/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/Python-3.11%2B-blue)
+![License](https://img.shields.io/badge/license-MIT-green)
+
 > 面向企业销售 / BD 的**拜访任务 Agent**：一句话完成「查待办 → 建计划 → 改约 / 取消（人工审批）→ 签到 → 签退 → 录音纪要 → 日志」。
 > 底层是一套可拆插的 **Agent Runtime**：显式装配层（AgentSpec / ResourceLoader / AgentSession）、会话树与上下文压缩、分层 Skill 与混合意图路由、Tool Policy / HITL 审批 / 操作审计、Durable Execution（检查点、续跑、幂等）、全链路 Trace 与指标。
 > v0.5 起，能力集由配置在**装配期**决定，同一套 Runtime 可装配出不同能力集的 Agent，能力白名单在**执行期**硬校验；检查点绑定能力指纹，跨装配续跑会被显式拒绝。
@@ -11,7 +15,7 @@
 
 | 项 | 状态 |
 |---|---|
-| 版本 | v0.15 · 2026-12-11 |
+| 版本 | v0.16 · 2026-12-11 |
 | 运行 | ✅ 可运行；Mock 模式无需 API Key，Redis / MySQL 不可用时自动降级 |
 | 测试 | `pytest` **296 条用例**（290 passed / 6 skipped——6 条依赖真 Milvus / 真 Kafka，本机显式跳过；覆盖 FSM、断点续跑与能力指纹、执行契约、幂等与崩溃对账、路由回退与会话卫生、会话分支与上下文修订、记忆分层/召回/投毒/撤销、输出脱敏/裁剪/引用化、审批一次性令牌、知识同步版本/重试/DLQ、权限治理、执行期能力边界、人工通道豁免、ASR、知识检索与混合排序、token 估算与裁剪、降级台账、SQL 方言、观测、双轨对拍与网关） |
 | 评测门禁 | `run_eval.py --trials 5` 25 条用例 × 5 轮 = **125 次执行**，通过率 1.0、95% Wilson CI [0.9702, 1.0]；路由 1.0 / 审批覆盖 1.0 / 违规 0；1 条需真模型的用例显式跳过 |
@@ -98,7 +102,7 @@ python backend/scripts/live_smoke.py      # 5/5：补全 / 工具调用 / 分类
 
 > **这个自检不是摆设**：v0.8 接真模型时它暴露出一个 mock 永远发现不了的 bug——回传 assistant 的 `tool_calls` 时少了 `function` 包装层，DashScope 严格校验直接 500（`tool_calls.0.function Field required`）。修完才 5/5，并补了 `test_messages_normalize_tool_calls_for_openai` 钉住格式。
 
-- **演示账号**：`sales-001`（销售）/ `manager-001`（主管），初始密码见 `.env.example` 的 `DEMO_PASSWORD`。
+- **演示账号**：`sales-001`（销售）/ `manager-001`（主管），初始密码见 `.env.example` 的 `DEMO_PASSWORD`。这是本地演示专用口令，生产部署必须改成强密码并启用 `AUTH_MODE=strict`。
 - 首次启动自动建库并写入种子数据（4 条待办 / 3 个计划 / 5 条历史 Trace）；重置：停服后删除 `data/` 再启动。
 - `GET /api/health` 会给出 Redis 降级原因；`/api/config` 可查看当前运行配置与版本号。
 - 跑测试：**在仓库根目录** `python -m pytest`（配置只有一份，在 `pyproject.toml`；不再需要 `cd backend`）。
@@ -149,6 +153,12 @@ p1-visittong/
 ├─ scripts/                备份 / 恢复脚本
 └─ data/                   运行时 SQLite（已忽略，不入库）
 ```
+
+### 4.1 公开仓库的内容边界
+
+这个仓库只发布可运行、可复现的项目本体：源码、配置、依赖锁定、契约、测试、评测脚本、结果文件和 README。以下几类只留在本地，被 `.gitignore` 挡在版本库之外（不删除本地文件）：真实密钥 `.env`、运行数据 `data/`、本地素材 `assets/`、学习与留痕文档 `docs/`、模型权重、测试产生的随机目录与日志。演示账号密码只用于本地 demo，任何非演示环境都必须替换。
+
+已跟踪文件里没有 API Key、本机绝对路径、手机号或私人素材；`verify_claims.py --strict` 与 `verify_docs.py` 让 README 里的数字都能指回脚本和结果文件。外部服务地址与模型名只是配置示例，不代表已接入对应生产环境。
 
 **双轨：同一套契约，两个 runtime。** 原系统用的是「Pi Agent SDK + TypeScript」，而业务语义（策略、审批、幂等、FSM、审计）在 Python 侧 —— 硬在 TS 里复刻一遍就是两个真相。所以做成两层：
 
